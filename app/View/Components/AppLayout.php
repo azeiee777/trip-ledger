@@ -8,8 +8,13 @@ use Illuminate\View\View;
 class AppLayout extends Component
 {
     /**
-     * Get the view / contents that represents the component.
+     * @param  array<string, string>  $breadcrumbs  Parent pages as label => URL; the title is the last crumb.
      */
+    public function __construct(
+        public string $title,
+        public array $breadcrumbs = [],
+    ) {}
+
     public function render(): View
     {
         return view('layouts.app');

@@ -1,0 +1,118 @@
+@use('Modules\Expense\Models\Expense')
+@use('Modules\Core\Support\LocalTime')
+{{-- Expense table with expandable details. Expects $expenses, $filters; $showTrip adds the trip name. --}}
+@php $showTrip ??= false; @endphp
+<div class="overflow-x-auto">
+<table class="table">
+    <thead>
+        <tr>
+            <x-ui.sort column="title" :$filters>Expense</x-ui.sort>
+            <x-ui.sort column="date" :$filters class="hidden sm:table-cell">Date</x-ui.sort>
+            <th class="hidden md:table-cell">Paid by</th>
+            <x-ui.sort column="amount" :$filters numeric>Amount</x-ui.sort>
+            <th class="w-px"><span class="sr-only">Actions</span></th>
+        </tr>
+    </thead>
+    @foreach($expenses as $expense)
+        @php
+            $status = Expense::STATUSES[$expense->approval_status];
+            $canEdit = auth()->user()->can('update', $expense);
+            $canReview = $expense->isPendingApproval() && auth()->user()->can('review', $expense);
+            $payer = $expense->paidByMember?->display_name ?? 'Unknown';
+        @endphp
+        <tbody x-data="{ open: false }" class="border-b border-line-soft last:border-b-0">
+            <tr class="row-hover cursor-pointer" @click="if (! $event.target.closest('a, button, form, dialog')) open = ! open">
+                <td class="max-w-0 w-full sm:min-w-[220px]">
+                    <div class="flex items-center gap-3">
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-slate-100 text-slate-500" title="{{ $expense->category?->name ?? 'No category' }}"><x-ui.icon :name="$expense->category?->icon_name ?? 'tag'" :size="17" /></span>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <button type="button" class="max-w-full truncate rounded text-left font-medium text-slate-900" @click="open = ! open" :aria-expanded="open" title="Show details">{{ $expense->title }}</button>
+                                @unless($expense->isApproved())<x-ui.badge :tone="$status['tone']">{{ $status['label'] }}</x-ui.badge>@endunless
+                                @if($expense->isPersonal())<x-ui.badge><x-ui.icon name="lock" :size="11" />Personal</x-ui.badge>@endif
+                            </div>
+                            <p class="truncate text-[13px] text-slate-500">
+                                @if($showTrip)<a href="{{ route('trips.show', ['trip' => $expense->trip, 'tab' => 'expenses']) }}" class="hover:text-slate-900 hover:underline">{{ $expense->trip->name }}</a><span class="sm:hidden"> · {{ $expense->expense_date->format('j M') }}</span>
+                                @else<span class="sm:hidden">{{ $expense->expense_date->format('j M') }} · {{ $payer }}</span><span class="hidden sm:inline">{{ $expense->category?->name ?? 'No category' }}</span>@endif
+                            </p>
+                        </div>
+                    </div>
+                </td>
+                <td class="tnum hidden whitespace-nowrap sm:table-cell">{{ $expense->expense_date->format('j M Y') }}</td>
+                <td class="hidden md:table-cell"><span class="flex items-center gap-2 whitespace-nowrap"><x-ui.avatar :name="$payer" :size="24" />{{ $payer }}</span></td>
+                <td class="num"><x-ui.money :value="$expense->amount" @class(['font-medium', 'text-slate-900' => $expense->isApproved(), 'text-slate-500' => $expense->isPendingApproval(), 'text-slate-400 line-through' => $expense->approval_status === 'rejected']) /></td>
+                <td class="!pl-0">
+                    <div class="flex items-center justify-end gap-1">
+                        @if($canReview)
+                            <form method="POST" action="{{ route('expenses.approve', $expense) }}" class="hidden sm:block">@csrf<button type="submit" class="btn btn-secondary btn-sm">Approve</button></form>
+                        @endif
+                        @if($canEdit || $canReview)
+                            <x-ui.menu width="w-44">
+                                <x-slot:trigger><button type="button" class="btn btn-ghost btn-icon btn-sm" aria-haspopup="true" :aria-expanded="open" aria-label="Actions for {{ $expense->title }}"><x-ui.icon name="ellipsis" :size="17" /></button></x-slot:trigger>
+                                @if($canReview)
+                                    <form method="POST" action="{{ route('expenses.approve', $expense) }}" class="sm:hidden">@csrf<button type="submit" class="menu-item"><x-ui.icon name="check" :size="16" />Approve</button></form>
+                                    <button type="button" class="menu-item" data-dialog-open="reject-{{ $expense->id }}"><x-ui.icon name="x" :size="16" />Reject…</button>
+                                @endif
+                                @if($canEdit)
+                                    <a href="{{ route('expenses.edit', $expense) }}" class="menu-item"><x-ui.icon name="pencil" :size="16" />Edit</a>
+                                    <form method="POST" action="{{ route('expenses.destroy', $expense) }}" data-confirm="Delete “{{ $expense->title }}”?" data-confirm-body="{{ \Modules\Core\Support\Money::format($expense->amount) }} comes off the trip and balances are worked out again." data-confirm-action="Delete expense">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="menu-item menu-item-danger"><x-ui.icon name="trash-2" :size="16" />Delete</button>
+                                    </form>
+                                @endif
+                            </x-ui.menu>
+                        @endif
+                    </div>
+                </td>
+            </tr>
+            <tr x-show="open" x-cloak>
+                <td colspan="5" class="!h-auto !px-5 !pb-5 !pt-1">
+                    <div class="grid grid-cols-1 gap-x-10 gap-y-4 rounded-card bg-slate-50 p-4 sm:ml-12 sm:grid-cols-2">
+                        <div>
+                            <p class="mb-2 text-[13px] font-medium text-slate-500">
+                                {{ $expense->isPersonal() ? 'Not shared' : 'Split · '.$expense->split_label }}@if($expense->carGroup), {{ $expense->carGroup->name }}@endif
+                            </p>
+                            @if($expense->isPersonal())
+                                <p>This expense is for {{ $payer }} only and does not affect anyone’s balance.</p>
+                            @else
+                                <ul class="space-y-1.5">
+                                    @foreach($expense->splits->where('is_excluded', false) as $split)
+                                        <li class="flex items-baseline justify-between gap-4"><span class="truncate text-slate-900">{{ $split->member?->display_name ?? 'Former member' }}</span><span class="tnum shrink-0">@if($split->share_percentage)<span class="mr-2 text-slate-400">{{ (float) $split->share_percentage }}%</span>@endif<x-ui.money :value="$split->share_amount" /></span></li>
+                                    @endforeach
+                                </ul>
+                            @endif
+                        </div>
+                        <dl class="space-y-1.5 text-[13px]">
+                            @foreach(array_filter([
+                                'Paid by' => $payer,
+                                'Category' => $expense->category?->name,
+                                'Added by' => $expense->createdBy?->name,
+                                'Added on' => LocalTime::at($expense->created_at)?->format('j M Y, g:i A'),
+                                'Note' => $expense->note,
+                                'Rejected because' => $expense->approval_status === 'rejected' ? ($expense->rejection_reason ?: 'No reason given') : null,
+                            ]) as $label => $value)
+                                <div class="flex gap-3"><dt class="w-28 shrink-0 text-slate-500">{{ $label }}</dt><dd class="min-w-0 text-slate-900 [overflow-wrap:anywhere]">{{ $value }}</dd></div>
+                            @endforeach
+                        </dl>
+                    </div>
+                </td>
+            </tr>
+        </tbody>
+    @endforeach
+</table>
+</div>
+
+@foreach($expenses as $expense)
+    @if($expense->isPendingApproval() && auth()->user()->can('review', $expense))
+        <x-ui.dialog id="reject-{{ $expense->id }}" title="Reject “{{ $expense->title }}”" description="It stays out of the group’s balances. {{ $expense->createdBy?->name ?? 'The person who added it' }} can change it and ask again.">
+            <form method="POST" action="{{ route('expenses.reject', $expense) }}" class="p-5">
+                @csrf
+                <x-ui.textarea name="reason" id="reason-{{ $expense->id }}" label="Reason" maxlength="500" rows="3" placeholder="Already added yesterday" data-autofocus optional />
+                <div class="mt-5 flex justify-end gap-2">
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>
+                    <button type="submit" class="btn btn-danger">Reject expense</button>
+                </div>
+            </form>
+        </x-ui.dialog>
+    @endif
+@endforeach

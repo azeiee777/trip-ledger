@@ -9,41 +9,29 @@ class TripPolicy
 {
     public function view(User $user, Trip $trip): bool
     {
-        return $trip->user_id === $user->id
-            || $trip->members()
-                ->where('user_id', $user->id)
-                ->where('invite_status', 'accepted')
-                ->exists();
+        return $trip->isManagedBy($user) || $trip->membershipOf($user) !== null;
     }
 
     public function update(User $user, Trip $trip): bool
     {
-        return $trip->user_id === $user->id;
+        return $trip->isManagedBy($user);
     }
 
     public function delete(User $user, Trip $trip): bool
     {
-        return $trip->user_id === $user->id;
+        return $trip->isManagedBy($user);
     }
 
     public function addExpense(User $user, Trip $trip): bool
     {
-        $member = $trip->members()
-            ->where('user_id', $user->id)
-            ->where('invite_status', 'accepted')
-            ->where('is_active', true)
-            ->first();
+        $member = $trip->membershipOf($user);
 
-        if (! $member) {
+        if (! $member?->is_active) {
             return false;
         }
 
-        // Admins can always add expenses (including post-trip accounting on completed trips)
-        if ($member->role === 'admin') {
-            return true;
-        }
-
-        // Regular members are blocked from adding expenses to closed trips
-        return ! in_array($trip->status, ['completed', 'archived']);
+        // The organiser can always add expenses (including post-trip accounting
+        // on completed trips); regular members cannot once the trip is closed.
+        return $trip->isManagedBy($user) || ! $trip->isClosed();
     }
 }

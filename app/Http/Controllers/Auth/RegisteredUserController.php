@@ -13,6 +13,7 @@ use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Modules\Trip\Models\TripMember;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class RegisteredUserController extends Controller
 {
@@ -43,15 +44,26 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
-        event(new Registered($user));
-
         Auth::login($user);
+
+        $request->session()->regenerate();
+
+        // Sends the verification email. The account exists at this point, so a mail
+        // outage must not turn into an error page: the next screen can resend it.
+        try {
+            event(new Registered($user));
+        } catch (TransportExceptionInterface $e) {
+            report($e);
+        }
 
         // Link any trip invites sent to this email before the account existed
         TripMember::where('invite_email', $user->email)
             ->whereNull('user_id')
             ->update(['user_id' => $user->id]);
 
-        return redirect(route('dashboard', absolute: false));
+        $request->session()->forget('invited_email');
+
+        // Back to the trip invite link that led here, if there was one
+        return redirect()->intended(route('dashboard', absolute: false));
     }
 }

@@ -4,79 +4,61 @@ namespace Modules\Trip\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Modules\Core\Services\AuditLogService;
+use Modules\Trip\Http\Requests\TripStopRequest;
 use Modules\Trip\Models\Trip;
 use Modules\Trip\Models\TripStop;
 
 class TripStopController extends Controller
 {
-    public function store(Request $request, Trip $trip)
+    public function __construct(private AuditLogService $auditLog) {}
+
+    public function store(TripStopRequest $request, Trip $trip)
     {
-        $this->authorize('update', $trip);
+        $validated = $request->validated();
 
-        $validated = $request->validate([
-            'name'           => 'required|string|max:255',
-            'place_type'     => 'required|in:hotel,attraction,restaurant,activity,transit,other',
-            'visit_date'     => 'nullable|date',
-            'visit_time'     => 'nullable|date_format:H:i',
-            'address'        => 'nullable|string|max:500',
-            'notes'          => 'nullable|string|max:1000',
-            'estimated_cost' => 'nullable|numeric|min:0|max:9999999.99',
-            'expense_id'     => 'nullable|exists:expenses,id',
-            'sort_order'     => 'nullable|integer|min:0',
-        ]);
-
-        // Default sort_order to end of list for that date
-        if (! isset($validated['sort_order'])) {
-            $validated['sort_order'] = $trip->stops()
-                ->when($validated['visit_date'] ?? null, fn ($q, $d) => $q->whereDate('visit_date', $d))
-                ->max('sort_order') + 1;
-        }
+        // New stops go to the end of their day
+        $validated['sort_order'] ??= 1 + (int) $trip->stops()->reorder()
+            ->when($validated['visit_date'] ?? null, fn ($q, $date) => $q->whereDate('visit_date', $date))
+            ->max('sort_order');
 
         $stop = $trip->stops()->create($validated);
+        $this->auditLog->log($trip->id, $request->user()->id, 'stop_added', null, ['name' => $stop->name]);
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'stop' => $stop]);
         }
 
-        return redirect()->route('trips.show', [$trip, 'tab' => 'itinerary'])
-            ->with('success', "Stop \"{$stop->name}\" added.");
+        return $this->toItinerary($trip)->with('success', "“{$stop->name}” added to the itinerary.");
     }
 
-    public function update(Request $request, Trip $trip, TripStop $stop)
+    public function update(TripStopRequest $request, Trip $trip, TripStop $stop)
     {
-        $this->authorize('update', $trip);
-        abort_unless($stop->trip_id === $trip->id, 403);
+        abort_unless($stop->trip_id === $trip->id, 404);
 
-        $validated = $request->validate([
-            'name'           => 'required|string|max:255',
-            'place_type'     => 'required|in:hotel,attraction,restaurant,activity,transit,other',
-            'visit_date'     => 'nullable|date',
-            'visit_time'     => 'nullable|date_format:H:i',
-            'address'        => 'nullable|string|max:500',
-            'notes'          => 'nullable|string|max:1000',
-            'estimated_cost' => 'nullable|numeric|min:0|max:9999999.99',
-            'expense_id'     => 'nullable|exists:expenses,id',
-        ]);
-
-        $stop->update($validated);
+        $stop->update($request->safe()->except('sort_order'));
+        $this->auditLog->log($trip->id, $request->user()->id, 'stop_updated', null, ['name' => $stop->name]);
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'stop' => $stop->fresh()]);
         }
 
-        return redirect()->route('trips.show', [$trip, 'tab' => 'itinerary'])
-            ->with('success', "Stop \"{$stop->name}\" updated.");
+        return $this->toItinerary($trip)->with('success', "“{$stop->name}” updated.");
     }
 
-    public function destroy(Trip $trip, TripStop $stop)
+    public function destroy(Request $request, Trip $trip, TripStop $stop)
     {
         $this->authorize('update', $trip);
-        abort_unless($stop->trip_id === $trip->id, 403);
+        abort_unless($stop->trip_id === $trip->id, 404);
 
-        $name = $stop->name;
         $stop->delete();
+        $this->auditLog->log($trip->id, $request->user()->id, 'stop_removed', ['name' => $stop->name], null);
 
-        return redirect()->route('trips.show', [$trip, 'tab' => 'itinerary'])
-            ->with('success', "Stop \"{$name}\" removed.");
+        return $this->toItinerary($trip)->with('success', "“{$stop->name}” removed from the itinerary.");
+    }
+
+    private function toItinerary(Trip $trip)
+    {
+        return redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'itinerary']);
     }
 }

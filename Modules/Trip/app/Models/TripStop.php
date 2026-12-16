@@ -2,8 +2,10 @@
 
 namespace Modules\Trip\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Expense\Models\Expense;
 
 class TripStop extends Model
 {
@@ -14,33 +16,34 @@ class TripStop extends Model
     ];
 
     protected $casts = [
-        'visit_date'     => 'date',
+        'visit_date' => 'date',
         'estimated_cost' => 'decimal:2',
     ];
 
-    // Emoji + color config per place type
-    public static array $typeConfig = [
-        'hotel'      => ['emoji' => '🏨', 'label' => 'Hotel / Stay',   'color' => 'indigo'],
-        'attraction' => ['emoji' => '🏔️', 'label' => 'Attraction',     'color' => 'green'],
-        'restaurant' => ['emoji' => '🍽️', 'label' => 'Food / Dining',  'color' => 'orange'],
-        'activity'   => ['emoji' => '🎯', 'label' => 'Activity',        'color' => 'purple'],
-        'transit'    => ['emoji' => '🚌', 'label' => 'Transit',         'color' => 'blue'],
-        'other'      => ['emoji' => '📍', 'label' => 'Other',           'color' => 'gray'],
+    /** Place types in display order: key => [label, icon]. */
+    public const TYPES = [
+        'hotel' => ['label' => 'Hotel / stay', 'icon' => 'bed-double'],
+        'attraction' => ['label' => 'Attraction', 'icon' => 'mountain'],
+        'restaurant' => ['label' => 'Food / dining', 'icon' => 'utensils'],
+        'activity' => ['label' => 'Activity', 'icon' => 'target'],
+        'transit' => ['label' => 'Transit', 'icon' => 'bus'],
+        'other' => ['label' => 'Other', 'icon' => 'map-pin'],
     ];
-
-    public function getTypeEmojiAttribute(): string
-    {
-        return self::$typeConfig[$this->place_type]['emoji'] ?? '📍';
-    }
 
     public function getTypeLabelAttribute(): string
     {
-        return self::$typeConfig[$this->place_type]['label'] ?? 'Other';
+        return self::TYPES[$this->place_type]['label'] ?? 'Other';
     }
 
-    public function getTypeColorAttribute(): string
+    public function getTypeIconAttribute(): string
     {
-        return self::$typeConfig[$this->place_type]['color'] ?? 'gray';
+        return self::TYPES[$this->place_type]['icon'] ?? 'map-pin';
+    }
+
+    /** "9:30 AM". MySQL returns HH:MM:SS, SQLite returns what was stored. */
+    public function getTimeLabelAttribute(): ?string
+    {
+        return $this->visit_time ? Carbon::parse($this->visit_time)->format('g:i A') : null;
     }
 
     public function trip(): BelongsTo
@@ -50,6 +53,6 @@ class TripStop extends Model
 
     public function expense(): BelongsTo
     {
-        return $this->belongsTo(\Modules\Expense\Models\Expense::class);
+        return $this->belongsTo(Expense::class);
     }
 }

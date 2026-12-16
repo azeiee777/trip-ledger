@@ -4,25 +4,72 @@ namespace Modules\Settlement\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Modules\Trip\Models\Trip;
-use Modules\Settlement\Models\Settlement;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Modules\Core\Services\AuditLogService;
 use Modules\Core\Services\SettlementEngine;
+use Modules\Core\Support\Money;
+use Modules\Settlement\Models\Settlement;
+use Modules\Trip\Models\Trip;
+use Modules\Trip\Models\TripMember;
 
 class SettlementController extends Controller
 {
-    public function __construct(private SettlementEngine $engine) {}
+    public function __construct(
+        private SettlementEngine $engine,
+        private AuditLogService $auditLog,
+    ) {}
 
+    /** Everything the user still has to pay or collect, across all trips. */
+    public function overview(Request $request)
+    {
+        $user = $request->user();
+
+        $memberships = TripMember::where('user_id', $user->id)
+            ->where('invite_status', 'accepted')
+            ->whereHas('trip')
+            ->with('trip')
+            ->get();
+
+        $positions = $this->engine->positions($memberships->pluck('id'));
+
+        $balances = $memberships
+            ->map(fn (TripMember $m) => (object) ['trip' => $m->trip, 'net' => Money::fromMinor($positions[$m->id]['net'])])
+            ->filter(fn ($row) => $row->net != 0.0)
+            ->sortBy('net')
+            ->values();
+
+        $mine = Settlement::query()
+            ->whereIn('trip_id', $memberships->pluck('trip_id'))
+            ->where(fn ($q) => $q
+                ->whereIn('payer_member_id', $memberships->pluck('id'))
+                ->orWhereIn('receiver_member_id', $memberships->pluck('id')))
+            ->with(['trip', 'payer.user', 'receiver.user'])
+            ->orderByDesc('settled_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $open = $mine->where('status', '!=', 'paid');
+        $planned = $open->pluck('trip_id')->unique();
+
+        return view('settlement::index', [
+            'balances' => $balances,
+            'youOwe' => Money::fromMinor($balances->sum(fn ($b) => max(0, -Money::toMinor($b->net)))),
+            'owedToYou' => Money::fromMinor($balances->sum(fn ($b) => max(0, Money::toMinor($b->net)))),
+            'toPay' => $open->whereIn('payer_member_id', $memberships->pluck('id'))->values(),
+            'toCollect' => $open->whereIn('receiver_member_id', $memberships->pluck('id'))->values(),
+            'unplanned' => $balances->reject(fn ($b) => $planned->contains($b->trip->id))->values(),
+            'history' => $mine->where('status', 'paid')->values(),
+        ]);
+    }
+
+    /** Old address of a trip's settlements; they live on the trip page. */
     public function index(Trip $trip)
     {
         $this->authorize('view', $trip);
 
-        $trip->load(['activeMembers.user', 'settlements.payer.user', 'settlements.receiver.user']);
-
-        $balances = $this->engine->calculateBalances($trip);
-
-        $membersById = $trip->activeMembers->keyBy('id');
-
-        return view('settlement::index', compact('trip', 'balances', 'membersById'));
+        return redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'settlement']);
     }
 
     public function calculate(Request $request, Trip $trip)
@@ -30,54 +77,100 @@ class SettlementController extends Controller
         $this->authorize('update', $trip);
 
         $this->engine->generateSettlements($trip);
+        $this->auditLog->log($trip->id, $request->user()->id, 'settlements_calculated');
 
         return redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'settlement'])
-            ->with('success', 'Settlements recalculated.');
+            ->with('success', 'The settlement plan is up to date.');
     }
 
     public function markPaid(Request $request, Settlement $settlement)
     {
-        $this->authorize('view', $settlement->trip);
+        $this->authorize('pay', $settlement);
 
-        // Only the payer themselves or a trip admin can record a payment
-        $member = $settlement->trip->members()
-            ->where('user_id', $request->user()->id)
-            ->where('invite_status', 'accepted')
-            ->first();
+        $bag = "settlement{$settlement->id}";
 
-        abort_unless(
-            $member && ($member->role === 'admin' || $member->id === $settlement->payer_member_id),
-            403,
-            'Only the payer or a trip admin can record this payment.'
-        );
+        $validated = $request->validateWithBag($bag, [
+            'paid_amount' => ['required', 'numeric', 'decimal:0,2', 'min:0.01'],
+            'payment_method' => ['required', Rule::in(array_keys(Settlement::METHODS))],
+            'payment_note' => ['nullable', 'string', 'max:255'],
+        ], ['paid_amount.decimal' => 'Use at most two decimal places.'], ['paid_amount' => 'amount', 'payment_note' => 'note']);
 
-        $validated = $request->validate([
-            'paid_amount'    => 'required|numeric|min:0.01',
-            'payment_method' => 'required|in:upi,cash,bank',
-            'payment_note'   => 'nullable|string|max:255',
-        ]);
+        $settlement = DB::transaction(function () use ($settlement, $validated, $bag) {
+            // Locked re-read so two simultaneous payments cannot overwrite each other
+            $row = Settlement::whereKey($settlement->id)->lockForUpdate()->firstOrFail();
 
-        $newPaid = round((float) $settlement->paid_amount + (float) $validated['paid_amount'], 2);
+            $remaining = Money::toMinor($row->amount) - Money::toMinor($row->paid_amount);
+            $payment = Money::toMinor($validated['paid_amount']);
 
-        $status = 'partial';
-        if ($newPaid >= (float) $settlement->amount) {
-            $newPaid = (float) $settlement->amount;
-            $status  = 'paid';
-        }
+            if ($payment > $remaining) {
+                throw ValidationException::withMessages([
+                    'paid_amount' => $remaining > 0
+                        ? 'Only '.Money::format(Money::fromMinor($remaining)).' is left to pay.'
+                        : 'This settlement is already paid in full.',
+                ])->errorBag($bag);
+            }
 
-        $settlement->update([
-            'paid_amount'    => $newPaid,
-            'status'         => $status,
-            'payment_method' => $validated['payment_method'],
-            'payment_note'   => $validated['payment_note'] ?? null,
-            'settled_at'     => $status === 'paid' ? now() : $settlement->settled_at,
-        ]);
+            $status = $payment === $remaining ? 'paid' : 'partial';
+
+            $row->update([
+                'paid_amount' => Money::toDecimal(Money::toMinor($row->paid_amount) + $payment),
+                'status' => $status,
+                'payment_method' => $validated['payment_method'],
+                'payment_note' => $validated['payment_note'] ?? null,
+                'settled_at' => $status === 'paid' ? now() : $row->settled_at,
+            ]);
+
+            return $row;
+        });
+
+        $this->logPayment($request, $settlement, 'payment_recorded', $validated['paid_amount']);
 
         if ($request->expectsJson()) {
-            return response()->json(['success' => true, 'status' => $status, 'settlement' => $settlement->fresh()]);
+            return response()->json(['success' => true, 'status' => $settlement->status, 'settlement' => $settlement->fresh()]);
         }
 
+        return back(fallback: route('trips.show', ['trip' => $settlement->trip_id, 'tab' => 'settlement']))
+            ->with('success', $settlement->status === 'paid' ? 'Payment recorded. This one is settled.' : 'Part payment recorded.');
+    }
+
+    /** Undo the payments recorded on a settlement, for example after a typo. */
+    public function reopen(Request $request, Settlement $settlement)
+    {
+        $this->authorize('reopen', $settlement);
+
+        $reversed = $settlement->paid_amount;
+
+        if (Money::toMinor($reversed) === 0) {
+            return back()->with('error', 'There is no payment to reverse.');
+        }
+
+        DB::transaction(function () use ($settlement) {
+            Settlement::whereKey($settlement->id)->lockForUpdate()->first();
+
+            $settlement->update([
+                'paid_amount' => 0,
+                'status' => 'pending',
+                'payment_method' => null,
+                'payment_note' => null,
+                'settled_at' => null,
+            ]);
+
+            // The debt is open again, so re-price the whole plan
+            $this->engine->generateSettlements($settlement->trip);
+        });
+
+        $this->logPayment($request, $settlement, 'payment_reversed', $reversed);
+
         return redirect()->route('trips.show', ['trip' => $settlement->trip, 'tab' => 'settlement'])
-            ->with('success', 'Payment recorded.');
+            ->with('success', 'Payment reversed. The amount is due again.');
+    }
+
+    private function logPayment(Request $request, Settlement $settlement, string $action, int|float|string $amount): void
+    {
+        $this->auditLog->log($settlement->trip_id, $request->user()->id, $action, null, [
+            'payer' => $settlement->payer->display_name,
+            'receiver' => $settlement->receiver->display_name,
+            'amount' => Money::toDecimal(Money::toMinor($amount)),
+        ]);
     }
 }

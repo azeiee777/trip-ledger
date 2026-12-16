@@ -3,196 +3,162 @@
 namespace Modules\Dashboard\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use Carbon\Carbon;
+use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
-use Modules\Trip\Models\Trip;
-use Modules\Trip\Models\TripMember;
+use Illuminate\Support\Collection;
+use Modules\Core\Models\Category;
+use Modules\Core\Services\SettlementEngine;
+use Modules\Core\Support\LocalTime;
+use Modules\Core\Support\Money;
+use Modules\Dashboard\Support\Period;
 use Modules\Expense\Models\Expense;
 use Modules\Expense\Models\ExpenseSplit;
-use Modules\Settlement\Models\Settlement;
+use Modules\Trip\Models\Trip;
+use Modules\Trip\Models\TripMember;
 
 class DashboardController extends Controller
 {
+    /** At most this many bars on the trend chart. */
+    private const MAX_MONTHS = 12;
+
+    public function __construct(private SettlementEngine $engine) {}
+
     public function index(Request $request)
     {
-        $user   = $request->user();
-        $period = $request->get('period', 'all');
+        $user = $request->user();
+        $period = Period::fromRequest($request);
 
-        [$fromDate, $toDate] = $this->resolveDateRange($period, $request);
-
-        // --- Trip IDs this user is part of ---
-        $createdTripIds = Trip::where('user_id', $user->id)->pluck('id');
-
-        $joinedTripIds = Trip::whereHas('members', fn ($q) =>
-            $q->where('user_id', $user->id)->where('invite_status', 'accepted')
-        )->where('user_id', '!=', $user->id)->pluck('id');
-
-        $myTripIds = $createdTripIds->merge($joinedTripIds)->unique()->values();
-
-        // --- Member IDs for this user across all trips ---
-        $myMemberIds = TripMember::where('user_id', $user->id)->pluck('id');
-
-        // --- Expense base query ---
-        $expBase = fn () => Expense::whereIn('trip_id', $myTripIds)
-            ->where('split_type', '!=', 'personal')
-            ->where('approval_status', 'approved')
-            ->when($fromDate, fn ($q) => $q->where('expense_date', '>=', $fromDate))
-            ->when($toDate,   fn ($q) => $q->where('expense_date', '<=', $toDate));
-
-        // --- Period-filtered trip IDs (for My Trips card counts) ---
-        $filteredMyTripIds = Trip::whereIn('id', $myTripIds)
-            ->when($fromDate, fn ($q) => $q->where('start_date', '>=', $fromDate))
-            ->when($toDate,   fn ($q) => $q->where('start_date', '<=', $toDate))
+        $trips = Trip::visibleTo($user)->get(['id', 'user_id', 'name', 'destination', 'trip_type', 'status', 'start_date', 'end_date', 'total_spend', 'member_count']);
+        $memberIds = TripMember::where('user_id', $user->id)
+            ->where('invite_status', 'accepted')
+            ->whereIn('trip_id', $trips->pluck('id'))
             ->pluck('id');
 
-        $createdCount   = $createdTripIds->intersect($filteredMyTripIds)->count();
-        $joinedCount    = $joinedTripIds->intersect($filteredMyTripIds)->count();
-        $totalTrips     = $createdCount + $joinedCount;
-        $activeCount    = Trip::whereIn('id', $filteredMyTripIds)->whereIn('status', ['upcoming', 'ongoing'])->count();
-        $completedCount = Trip::whereIn('id', $filteredMyTripIds)->where('status', 'completed')->count();
+        $spend = fn () => $period->apply(Expense::countable()->whereIn('trip_id', $trips->pluck('id')));
+        $shares = fn () => ExpenseSplit::whereIn('trip_member_id', $memberIds)
+            ->where('is_excluded', false)
+            ->whereHas('expense', fn ($q) => $period->apply($q->countable()));
 
-        // --- Key stats ---
-        $totalSpent = (float) $expBase()->sum('amount');
+        $nets = collect($this->engine->positions($memberIds))->pluck('net');
 
-        $mySpend = (float) ExpenseSplit::whereHas('expense', fn ($q) =>
-            $q->whereIn('trip_id', $myTripIds)
-              ->where('split_type', '!=', 'personal')
-              ->where('approval_status', 'approved')
-              ->when($fromDate, fn ($q) => $q->where('expense_date', '>=', $fromDate))
-              ->when($toDate,   fn ($q) => $q->where('expense_date', '<=', $toDate))
-        )->whereIn('trip_member_id', $myMemberIds)->where('is_excluded', false)->sum('share_amount');
+        $spendByTrip = $spend()->groupBy('trip_id')->selectRaw('trip_id, SUM(amount) as total')->pluck('total', 'trip_id');
 
-        // I Owe / Owed to Me — scoped to trips with expenses in the selected period
-        $tripsWithExpensesInPeriod = $expBase()->distinct()->pluck('trip_id');
-        $memberIdsInPeriod = TripMember::where('user_id', $user->id)
-            ->whereIn('trip_id', $tripsWithExpensesInPeriod)
-            ->pluck('id');
-
-        $iOwe     = (float) Settlement::whereIn('payer_member_id', $memberIdsInPeriod)->whereIn('status', ['pending','partial'])->get()->sum('remaining_amount');
-        $owedToMe = (float) Settlement::whereIn('receiver_member_id', $memberIdsInPeriod)->whereIn('status', ['pending','partial'])->get()->sum('remaining_amount');
-
-        // --- Top 5 trips by spend (respects date filter) ---
-        $spendByTrip = $expBase()
-            ->selectRaw('trip_id, SUM(amount) as period_spend')
-            ->groupBy('trip_id')
-            ->pluck('period_spend', 'trip_id');
-
-        $topTrips = Trip::whereIn('id', $spendByTrip->keys())
-            ->with(['activeMembers'])
-            ->get()
-            ->map(function ($trip) use ($spendByTrip) {
-                $trip->period_spend = (float) ($spendByTrip[$trip->id] ?? 0);
-                return $trip;
-            })
-            ->sortByDesc('period_spend')
-            ->take(5)
-            ->values();
-
-        $maxTripSpend = $topTrips->max('period_spend') ?: 1;
-
-        // --- Top 5 travel partners ---
-        $myTripMembershipIds = TripMember::where('user_id', $user->id)
-            ->where('invite_status', 'accepted')
-            ->pluck('trip_id');
-
-        $topPartners = TripMember::whereIn('trip_id', $myTripMembershipIds)
-            ->where('user_id', '!=', $user->id)
-            ->where('invite_status', 'accepted')
-            ->whereNotNull('user_id')
-            ->with('user')
-            ->get()
-            ->groupBy('user_id')
-            ->map(fn ($g) => [
-                'user'   => $g->first()->user,
-                'member' => $g->first(),
-                'trips'  => $g->pluck('trip_id')->unique()->count(),
-            ])
-            ->sortByDesc('trips')
-            ->take(5)
-            ->values();
-
-        // --- Monthly spend: last 6 months ---
-        $monthlySpend = collect(range(5, 0))->map(function ($i) use ($myTripIds) {
-            $m = now()->subMonths($i);
-            return [
-                'label' => $m->format('M'),
-                'total' => (float) Expense::whereIn('trip_id', $myTripIds)
-                    ->where('split_type', '!=', 'personal')
-                    ->where('approval_status', 'approved')
-                    ->whereBetween('expense_date', [$m->copy()->startOfMonth(), $m->copy()->endOfMonth()])
-                    ->sum('amount'),
-            ];
-        });
-
-        // --- Category breakdown ---
-        $categoryBreakdown = $expBase()->with('category')->get()
-            ->groupBy('category_id')
-            ->map(fn ($g) => [
-                'name'  => $g->first()->category?->name ?? 'Uncategorised',
-                'color' => $g->first()->category?->color ?? '#9CA3AF',
-                'total' => (float) $g->sum('amount'),
-            ])
-            ->sortByDesc('total')
-            ->values()
-            ->take(7);
-
-        // --- Trip type breakdown ---
-        $tripTypeBreakdown = Trip::whereIn('id', $myTripIds)
-            ->selectRaw('trip_type, COUNT(*) as count')
-            ->groupBy('trip_type')
-            ->pluck('count', 'trip_type');
-
-        // --- Active trips ---
-        $activeTrips = Trip::whereIn('id', $myTripIds)
-            ->whereIn('status', ['upcoming', 'ongoing'])
-            ->with(['activeMembers'])
-            ->latest('start_date')
-            ->take(4)
-            ->get();
-
-        // --- Recent expenses feed (respects date filter) ---
-        $recentExpenses = Expense::whereIn('trip_id', $myTripIds)
-            ->when($fromDate, fn ($q) => $q->where('expense_date', '>=', $fromDate))
-            ->when($toDate,   fn ($q) => $q->where('expense_date', '<=', $toDate))
-            ->with(['trip', 'paidByMember', 'category'])
-            ->latest('expense_date')
-            ->take(5)
-            ->get();
-
-        // --- Pending approvals (admin only) ---
-        $pendingApprovals = Expense::whereIn('trip_id', $createdTripIds)
-            ->where('approval_status', 'pending_approval')
-            ->with(['trip', 'paidByMember'])
-            ->latest()
-            ->take(5)
-            ->get();
-
-        return view('dashboard::index', compact(
-            'period', 'fromDate', 'toDate',
-            'createdTripIds', 'joinedTripIds',
-            'createdCount', 'joinedCount', 'totalTrips',
-            'activeCount', 'completedCount',
-            'totalSpent', 'mySpend', 'iOwe', 'owedToMe',
-            'topTrips', 'maxTripSpend',
-            'topPartners',
-            'monthlySpend',
-            'categoryBreakdown', 'tripTypeBreakdown',
-            'activeTrips', 'recentExpenses',
-            'pendingApprovals',
-        ));
+        return view('dashboard::index', [
+            'period' => $period,
+            'tripCounts' => [
+                'total' => $trips->count(),
+                'active' => $trips->whereNotIn('status', Trip::CLOSED_STATUSES)->count(),
+                'completed' => $trips->where('status', 'completed')->count(),
+                'organised' => $trips->where('user_id', $user->id)->count(),
+            ],
+            'groupSpend' => (float) $spendByTrip->sum(),
+            'expenseCount' => $spend()->count(),
+            'myShare' => (float) $shares()->sum('share_amount'),
+            'myPaid' => (float) $spend()->whereIn('paid_by_member_id', $memberIds)->sum('amount'),
+            'owedToYou' => Money::fromMinor((int) $nets->filter(fn ($n) => $n > 0)->sum()),
+            'youOwe' => Money::fromMinor((int) -$nets->filter(fn ($n) => $n < 0)->sum()),
+            'trend' => $this->trend($period, $spend(), $shares()),
+            'topTrips' => $trips->filter(fn ($t) => isset($spendByTrip[$t->id]))
+                ->map(fn ($t) => (object) ['trip' => $t, 'spend' => (float) $spendByTrip[$t->id]])
+                ->sortByDesc('spend')->take(5)->values(),
+            'categories' => $this->categories($spend()),
+            'activeTrips' => $trips->whereNotIn('status', Trip::CLOSED_STATUSES)
+                ->sortBy(fn ($t) => [$t->status === 'ongoing' ? 0 : 1, $t->start_date?->timestamp ?? PHP_INT_MAX])
+                ->take(4)->values()->load('activeMembers.user'),
+            'recentExpenses' => $period->apply(Expense::visibleTo($user))
+                ->with(['trip', 'category', 'paidByMember.user'])
+                ->latest('expense_date')->latest('id')->take(7)->get(),
+            'approvals' => Expense::whereIn('trip_id', $trips->where('user_id', $user->id)->pluck('id'))
+                ->where('approval_status', 'pending_approval')
+                ->with(['trip', 'createdBy'])->oldest()->take(4)->get(),
+            'invitations' => TripMember::awaitingReplyFrom($user)->with('trip.owner')->latest()->get(),
+            'partners' => $this->partners($user, $trips->pluck('id')),
+        ]);
     }
 
-    private function resolveDateRange(string $period, Request $request): array
+    /**
+     * Group spend next to the user's own share: daily for up to a month and a
+     * half, monthly beyond that. Both queries return one row per date, so the
+     * grouping works the same on MySQL and SQLite.
+     */
+    private function trend(Period $period, $spend, $shares): array
     {
-        return match ($period) {
-            'month'   => [now()->startOfMonth(),    now()->endOfDay()],
-            'quarter' => [now()->startOfQuarter(),  now()->endOfDay()],
-            'year'    => [now()->startOfYear(),      now()->endOfDay()],
-            'custom'  => [
-                $request->from ? Carbon::parse($request->from)->startOfDay() : null,
-                $request->to   ? Carbon::parse($request->to)->endOfDay()     : null,
-            ],
-            default   => [null, null],
-        };
+        $byDate = $spend->groupBy('expense_date')->selectRaw('expense_date, SUM(amount) as total')->pluck('total', 'expense_date');
+
+        $shareByDate = $shares->join('expenses', 'expenses.id', '=', 'expense_splits.expense_id')
+            ->groupBy('expenses.expense_date')
+            ->selectRaw('expenses.expense_date as day, SUM(expense_splits.share_amount) as total')
+            ->pluck('total', 'day');
+
+        $today = LocalTime::now()->startOfDay();
+        $dates = $byDate->keys()->map(fn ($d) => substr((string) $d, 0, 10))->sort();
+
+        $from = $period->from ?? ($dates->isNotEmpty() ? CarbonImmutable::parse($dates->first()) : $today);
+        $to = $period->to ?? ($dates->isNotEmpty() ? CarbonImmutable::parse(max($dates->last(), $today->toDateString())) : $today);
+
+        $daily = $period->key !== 'all' && $from->diffInDays($to) <= 45;
+
+        if (! $daily) {
+            $from = $from->startOfMonth();
+            $months = (int) $from->diffInMonths($to->startOfMonth()) + 1;
+
+            // "All time" shows at least half a year so a new account gets a readable axis
+            if ($period->key === 'all' && $months < 6) {
+                $from = $to->startOfMonth()->subMonthsNoOverflow(5);
+            }
+            if ($months > self::MAX_MONTHS) {
+                $from = $to->startOfMonth()->subMonthsNoOverflow(self::MAX_MONTHS - 1);
+            }
+        }
+
+        [$keyLength, $step] = $daily ? [10, '1 day'] : [7, '1 month'];
+        $bucket = fn (Collection $rows) => $rows->groupBy(fn ($total, $date) => substr((string) $date, 0, $keyLength), true)->map->sum();
+
+        [$groups, $mine] = [$bucket($byDate), $bucket($shareByDate)];
+        $points = [];
+
+        for ($cursor = $from->startOfDay(); $cursor->lte($to); $cursor = $cursor->add($step)) {
+            $key = substr($cursor->toDateString(), 0, $keyLength);
+            $points[] = [
+                'label' => $daily ? $cursor->format('j') : $cursor->format('M'),
+                'title' => $daily ? $cursor->format('D, j M Y') : $cursor->format('F Y'),
+                'group' => round((float) ($groups[$key] ?? 0), 2),
+                'mine' => round((float) ($mine[$key] ?? 0), 2),
+            ];
+        }
+
+        return [
+            'points' => $points,
+            'unit' => $daily ? 'day' : 'month',
+            'range' => $daily ? $period->label() : $from->format('M Y').' – '.$to->format('M Y'),
+        ];
+    }
+
+    private function categories($spend): Collection
+    {
+        $totals = $spend->groupBy('category_id')->selectRaw('category_id, SUM(amount) as total')->pluck('total', 'category_id');
+        $names = Category::whereIn('id', $totals->keys()->filter())->pluck('name', 'id');
+
+        return $totals
+            ->map(fn ($total, $id) => ['id' => $id ?: null, 'name' => $names[$id] ?? 'Uncategorised', 'total' => (float) $total])
+            ->sortByDesc('total')
+            ->values();
+    }
+
+    /** People the user travels with most often. */
+    private function partners(User $user, Collection $tripIds): Collection
+    {
+        return TripMember::whereIn('trip_id', $tripIds)
+            ->whereNotNull('user_id')
+            ->where('user_id', '!=', $user->id)
+            ->where('invite_status', 'accepted')
+            ->whereHas('user')
+            ->groupBy('user_id')
+            ->selectRaw('user_id, COUNT(DISTINCT trip_id) as trips')
+            ->orderByDesc('trips')
+            ->take(5)
+            ->with('user')
+            ->get();
     }
 }

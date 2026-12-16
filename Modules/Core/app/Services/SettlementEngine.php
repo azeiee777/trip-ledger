@@ -2,108 +2,147 @@
 
 namespace Modules\Core\Services;
 
-use Modules\Trip\Models\Trip;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Modules\Core\Support\Money;
+use Modules\Expense\Models\Expense;
 use Modules\Expense\Models\ExpenseSplit;
 use Modules\Settlement\Models\Settlement;
-use Illuminate\Support\Facades\DB;
+use Modules\Trip\Models\Trip;
 
 class SettlementEngine
 {
     /**
-     * Calculate each active member's net balance for a trip.
+     * Where each member stands, in paise.
      *
-     * Positive balance  → member underpaid  (they owe money)
-     * Negative balance  → member overpaid   (others owe them)
+     *   net = paid − share + sent − received
+     *
+     * A positive net means the group still owes them money, a negative net
+     * means they still owe the group. Payments already recorded against a
+     * settlement are part of the sum, so nobody is asked to pay twice.
+     *
+     * @param  iterable<int>  $memberIds
+     * @return array<int, array{paid: int, share: int, sent: int, received: int, net: int}>
+     */
+    public function positions(iterable $memberIds): array
+    {
+        $ids = collect($memberIds)->values();
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        $paid = Expense::countable()
+            ->whereIn('paid_by_member_id', $ids)
+            ->groupBy('paid_by_member_id')
+            ->selectRaw('paid_by_member_id, SUM(amount) as total')
+            ->pluck('total', 'paid_by_member_id');
+
+        $share = ExpenseSplit::whereIn('trip_member_id', $ids)
+            ->where('is_excluded', false)
+            ->whereHas('expense', fn ($q) => $q->countable())
+            ->groupBy('trip_member_id')
+            ->selectRaw('trip_member_id, SUM(share_amount) as total')
+            ->pluck('total', 'trip_member_id');
+
+        $sent = Settlement::whereIn('payer_member_id', $ids)
+            ->groupBy('payer_member_id')
+            ->selectRaw('payer_member_id, SUM(paid_amount) as total')
+            ->pluck('total', 'payer_member_id');
+
+        $received = Settlement::whereIn('receiver_member_id', $ids)
+            ->groupBy('receiver_member_id')
+            ->selectRaw('receiver_member_id, SUM(paid_amount) as total')
+            ->pluck('total', 'receiver_member_id');
+
+        return $ids->mapWithKeys(function ($id) use ($paid, $share, $sent, $received) {
+            $row = [
+                'paid' => Money::toMinor($paid[$id] ?? 0),
+                'share' => Money::toMinor($share[$id] ?? 0),
+                'sent' => Money::toMinor($sent[$id] ?? 0),
+                'received' => Money::toMinor($received[$id] ?? 0),
+            ];
+            $row['net'] = $row['paid'] - $row['share'] + $row['sent'] - $row['received'];
+
+            return [$id => $row];
+        })->all();
+    }
+
+    /**
+     * The trip ledger: one row per member, in rupees.
+     *
+     * Deactivated members stay on it while they have history — dropping them
+     * would leave the remaining balances not adding up to zero.
+     */
+    public function ledger(Trip $trip): Collection
+    {
+        $members = $trip->members()->with('user')->orderBy('id')->get();
+        $positions = $this->positions($members->pluck('id'));
+
+        return $members
+            ->filter(fn ($member) => $member->is_active || array_filter($positions[$member->id]))
+            ->map(fn ($member) => (object) [
+                'member' => $member,
+                ...array_map(Money::fromMinor(...), $positions[$member->id]),
+            ])
+            ->keyBy(fn ($row) => $row->member->id);
+    }
+
+    /**
+     * Outstanding balance per member.
+     *
+     * Positive balance  → member owes money
+     * Negative balance  → others owe them
+     *
+     * @return array<int, float>
      */
     public function calculateBalances(Trip $trip): array
     {
-        $members = $trip->activeMembers()->with(['expensesPaid', 'splits'])->get();
-
-        $paid = [];
-        $owed = [];
-
-        foreach ($members as $member) {
-            $paid[$member->id] = 0;
-            $owed[$member->id] = 0;
-        }
-
-        // Sum what each member paid (approved group expenses only)
-        $groupExpenses = $trip->expenses()
-            ->where('split_type', '!=', 'personal')
-            ->where('approval_status', 'approved')
-            ->withTrashed(false)
-            ->get();
-
-        foreach ($groupExpenses as $expense) {
-            $id = $expense->paid_by_member_id;
-            if (array_key_exists($id, $paid)) {
-                $paid[$id] += (float) $expense->amount;
-            }
-        }
-
-        // Sum each member's share from expense_splits
-        $expenseIds = $groupExpenses->pluck('id');
-        $splits = ExpenseSplit::whereIn('expense_id', $expenseIds)
-            ->where('is_excluded', false)
-            ->get();
-
-        foreach ($splits as $split) {
-            $id = $split->trip_member_id;
-            if (array_key_exists($id, $owed)) {
-                $owed[$id] += (float) $split->share_amount;
-            }
-        }
-
-        $balances = [];
-        foreach ($members as $member) {
-            // positive = owes, negative = is owed
-            $balances[$member->id] = round($owed[$member->id] - $paid[$member->id], 2);
-        }
-
-        return $balances;
+        return $this->ledger($trip)->map(fn ($row) => 0.0 - $row->net)->all();
     }
 
     /**
      * Debt simplification (greedy algorithm).
-     * Returns minimum number of transactions to settle all debts.
+     * Returns a short list of transactions that settles all debts.
      */
     public function simplifyDebts(array $balances): array
     {
-        $creditors = []; // members who are owed (negative balance → others owe them)
-        $debtors   = []; // members who owe (positive balance)
+        $creditors = [];
+        $debtors = [];
 
         foreach ($balances as $memberId => $balance) {
-            if ($balance < -0.01) {
-                $creditors[] = ['id' => $memberId, 'amount' => abs($balance)];
-            } elseif ($balance > 0.01) {
-                $debtors[] = ['id' => $memberId, 'amount' => $balance];
+            $minor = Money::toMinor($balance);
+
+            if ($minor < 0) {
+                $creditors[] = ['id' => $memberId, 'amount' => -$minor];
+            } elseif ($minor > 0) {
+                $debtors[] = ['id' => $memberId, 'amount' => $minor];
             }
         }
 
-        // Sort descending to minimize transactions
+        // Largest first keeps the number of transactions low
         usort($creditors, fn ($a, $b) => $b['amount'] <=> $a['amount']);
-        usort($debtors,   fn ($a, $b) => $b['amount'] <=> $a['amount']);
+        usort($debtors, fn ($a, $b) => $b['amount'] <=> $a['amount']);
 
         $transactions = [];
-        $i = 0;
-        $j = 0;
+        $i = $j = 0;
 
         while ($i < count($debtors) && $j < count($creditors)) {
             $amount = min($debtors[$i]['amount'], $creditors[$j]['amount']);
 
             $transactions[] = [
-                'payer_id'    => $debtors[$i]['id'],
+                'payer_id' => $debtors[$i]['id'],
                 'receiver_id' => $creditors[$j]['id'],
-                'amount'      => round($amount, 2),
+                'amount' => Money::fromMinor($amount),
             ];
 
-            $debtors[$i]['amount']   -= $amount;
+            $debtors[$i]['amount'] -= $amount;
             $creditors[$j]['amount'] -= $amount;
 
-            if ($debtors[$i]['amount'] < 0.01) {
+            if ($debtors[$i]['amount'] === 0) {
                 $i++;
             }
-            if ($creditors[$j]['amount'] < 0.01) {
+            if ($creditors[$j]['amount'] === 0) {
                 $j++;
             }
         }
@@ -112,67 +151,86 @@ class SettlementEngine
     }
 
     /**
-     * Persist computed settlements to DB.
-     * - Skips pairs already fully covered by paid settlements
-     * - Updates partial settlements in place (preserves paid_amount history)
-     * - Creates new pending for unsettled transactions
-     * - Cleans up stale pending records no longer in the transaction list
+     * Bring the stored settlement plan in line with the ledger.
+     *
+     * Recorded payments are never touched. What changes is only what is still
+     * due: open rows are re-priced, new pairs are added, and rows with nothing
+     * left to pay are closed (partial) or removed (never paid).
      */
     public function generateSettlements(Trip $trip): void
     {
         DB::transaction(function () use ($trip) {
-            $balances     = $this->calculateBalances($trip);
-            $transactions = $this->simplifyDebts($balances);
+            // Serialise concurrent recalculations of the same trip
+            Trip::whereKey($trip->id)->lockForUpdate()->first();
 
-            $handledKeys = [];
+            $due = $this->simplifyDebts($this->calculateBalances($trip));
 
-            foreach ($transactions as $txn) {
-                $key           = $txn['payer_id'] . '-' . $txn['receiver_id'];
-                $handledKeys[] = $key;
-                $newAmount     = (float) $txn['amount'];
+            $open = Settlement::where('trip_id', $trip->id)
+                ->whereIn('status', ['pending', 'partial'])
+                ->orderByRaw("CASE WHEN status = 'partial' THEN 0 ELSE 1 END")
+                ->orderBy('id')
+                ->get();
 
-                $existing = Settlement::where('trip_id', $trip->id)
-                    ->where('payer_member_id', $txn['payer_id'])
-                    ->where('receiver_member_id', $txn['receiver_id'])
-                    ->get();
+            foreach ($due as $txn) {
+                $key = $open->search(fn (Settlement $s) => $s->payer_member_id === $txn['payer_id']
+                    && $s->receiver_member_id === $txn['receiver_id']);
 
-                $totalPaid = (float) $existing->sum('paid_amount');
-                $remaining = round($newAmount - $totalPaid, 2);
-
-                // Remove stale pending records for this pair
-                $existing->where('status', 'pending')->each->delete();
-
-                if ($remaining <= 0.01) {
-                    continue; // Already fully covered by prior payments
-                }
-
-                $partial = $existing->firstWhere('status', 'partial');
-
-                if ($partial) {
-                    // Keep partial in place, just refresh the total amount
-                    $partial->update(['amount' => $newAmount]);
-                } else {
+                if ($key === false) {
                     Settlement::create([
-                        'trip_id'            => $trip->id,
-                        'payer_member_id'    => $txn['payer_id'],
+                        'trip_id' => $trip->id,
+                        'payer_member_id' => $txn['payer_id'],
                         'receiver_member_id' => $txn['receiver_id'],
-                        'amount'             => $newAmount,
-                        'paid_amount'        => 0,
-                        'status'             => 'pending',
+                        'amount' => $txn['amount'],
+                        'paid_amount' => 0,
+                        'status' => 'pending',
                     ]);
+
+                    continue;
                 }
+
+                $row = $open->pull($key);
+                $row->update([
+                    'amount' => Money::toDecimal(Money::toMinor($row->paid_amount) + Money::toMinor($txn['amount'])),
+                ]);
             }
 
-            // Remove pending settlements for pairs no longer in the transaction list
-            Settlement::where('trip_id', $trip->id)
-                ->where('status', 'pending')
-                ->get()
-                ->each(function ($s) use ($handledKeys) {
-                    $key = $s->payer_member_id . '-' . $s->receiver_member_id;
-                    if (! in_array($key, $handledKeys)) {
-                        $s->delete();
-                    }
-                });
+            foreach ($open as $stale) {
+                if (Money::toMinor($stale->paid_amount) === 0) {
+                    $stale->delete();
+
+                    continue;
+                }
+
+                $stale->update([
+                    'amount' => $stale->paid_amount,
+                    'status' => 'paid',
+                    'settled_at' => $stale->settled_at ?? now(),
+                ]);
+            }
         });
+    }
+
+    /** Keep an existing plan current after the ledger changed. */
+    public function syncPlan(Trip $trip): void
+    {
+        if ($trip->settlements()->exists()) {
+            $this->generateSettlements($trip);
+        }
+    }
+
+    /**
+     * Approved group expenses whose shares do not add up to their amount.
+     * New expenses cannot get into this state; older ones may need re-saving.
+     *
+     * @return Collection<int, Expense>
+     */
+    public function unbalancedExpenses(Trip $trip): Collection
+    {
+        return $trip->expenses()
+            ->countable()
+            ->withSum(['splits as split_total' => fn ($q) => $q->where('is_excluded', false)], 'share_amount')
+            ->get()
+            ->filter(fn (Expense $e) => Money::toMinor($e->split_total) !== Money::toMinor($e->amount))
+            ->values();
     }
 }

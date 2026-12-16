@@ -1,0 +1,1 @@
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:8px;background:#182457;"><a href="{{ $url }}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#FFFFFF;text-decoration:none;">{{ $label }}</a></td></tr></table>

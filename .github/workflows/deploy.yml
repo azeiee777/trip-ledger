@@ -3,14 +3,44 @@ name: Deploy to Hostinger
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+
+# Two deploys at once would overwrite each other's files
+concurrency:
+  group: hostinger
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Laravel lives outside the web root; only public/ is served.
+  APP_DIR: /home/u481666576/tripledger
+  PUBLIC_DIR: /home/u481666576/domains/dodgerblue-wallaby-863716.hostingersite.com/public_html
+  SITE_URL: https://dodgerblue-wallaby-863716.hostingersite.com
 
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-    env:
-      APP_DIR: /home/u481666576/tripledger
-      PUBLIC_DIR: /home/u481666576/domains/dodgerblue-wallaby-863716.hostingersite.com/public_html
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_mysql, pdo_sqlite, xml, dom, bcmath, zip
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Run tests
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php vendor/bin/phpunit
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
@@ -31,28 +61,45 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo_mysql, xml, bcmath, zip
+          extensions: mbstring, pdo_mysql, xml, dom, bcmath, zip
 
       - name: Install Composer dependencies
-        run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+        run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
 
+      # public_html needs an index.php that finds Laravel outside the web root.
+      # Swapping it in before the upload means the stock file is never live.
+      - name: Use the Hostinger front controller
+        run: sed "s#__APP_DIR__#${APP_DIR}#" deploy/public_html-index.php > public/index.php
+
+      - name: Show the maintenance page
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.HOSTINGER_SSH_HOST }}
+          username: ${{ secrets.HOSTINGER_SSH_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
+          port: 65002
+          script: |
+            PHP=php; [ -x /opt/alt/php84/usr/bin/php ] && PHP=/opt/alt/php84/usr/bin/php
+            cd /home/u481666576/tripledger && $PHP artisan down --retry=30 || true
+
+      # Excludes are anchored with a leading slash. Without it, "public" and
+      # "tests" also matched folders inside vendor/ and left those out.
+      # storage/ is never touched, so uploads, sessions and backups survive.
       - name: Deploy app files (outside public_html)
         uses: burnett01/rsync-deployments@7.0.1
         with:
           switches: >-
-            -avz --delete
-            --exclude='.git'
-            --exclude='.github'
-            --exclude='node_modules'
-            --exclude='.env'
-            --exclude='storage/logs'
-            --exclude='storage/framework/cache'
-            --exclude='storage/framework/sessions'
-            --exclude='storage/framework/views'
-            --exclude='tests'
-            --exclude='public'
+            -az --delete
+            --exclude='/.git'
+            --exclude='/.github'
+            --exclude='/.env'
+            --exclude='/node_modules'
+            --exclude='/storage'
+            --exclude='/public'
+            --exclude='/tests'
           path: ./
-          remote_path: /home/u481666576/tripledger
+          remote_path: ${{ env.APP_DIR }}
           remote_host: ${{ secrets.HOSTINGER_SSH_HOST }}
           remote_port: 65002
           remote_user: ${{ secrets.HOSTINGER_SSH_USER }}
@@ -62,9 +109,9 @@ jobs:
       - name: Deploy public files (into public_html)
         uses: burnett01/rsync-deployments@7.0.1
         with:
-          switches: -avz --delete
+          switches: -az --delete --exclude='/storage' --exclude='/.well-known'
           path: ./public/
-          remote_path: /home/u481666576/domains/dodgerblue-wallaby-863716.hostingersite.com/public_html
+          remote_path: ${{ env.PUBLIC_DIR }}
           remote_host: ${{ secrets.HOSTINGER_SSH_HOST }}
           remote_port: 65002
           remote_user: ${{ secrets.HOSTINGER_SSH_USER }}
@@ -79,39 +126,34 @@ jobs:
           key: ${{ secrets.HOSTINGER_SSH_KEY }}
           passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
           port: 65002
+          script: bash "${{ env.APP_DIR }}/deploy/post-deploy.sh" "${{ env.APP_DIR }}" "${{ env.PUBLIC_DIR }}"
+
+      # Also runs when a step above failed, so a bad deploy never leaves the
+      # site stuck on the maintenance page.
+      - name: Take the site out of maintenance
+        if: always()
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.HOSTINGER_SSH_HOST }}
+          username: ${{ secrets.HOSTINGER_SSH_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
+          port: 65002
           script: |
-            APP_DIR="/home/u481666576/tripledger"
-            PUBLIC_DIR="/home/u481666576/domains/dodgerblue-wallaby-863716.hostingersite.com/public_html"
+            PHP=php; [ -x /opt/alt/php84/usr/bin/php ] && PHP=/opt/alt/php84/usr/bin/php
+            cd /home/u481666576/tripledger && $PHP artisan up
 
-            # Patch index.php to reference app outside public_html
-            cat > "$PUBLIC_DIR/index.php" << 'PHPEOF'
-            <?php
-            use Illuminate\Http\Request;
-            define('LARAVEL_START', microtime(true));
-            if (file_exists($maintenance = '/home/u481666576/tripledger/storage/framework/maintenance.php')) {
-                require $maintenance;
-            }
-            require '/home/u481666576/tripledger/vendor/autoload.php';
-            (require_once '/home/u481666576/tripledger/bootstrap/app.php')
-                ->handleRequest(Request::capture());
-            PHPEOF
-
-            # Ensure storage directories exist
-            mkdir -p "$APP_DIR/storage/framework/views"
-            mkdir -p "$APP_DIR/storage/framework/cache/data"
-            mkdir -p "$APP_DIR/storage/framework/sessions"
-            mkdir -p "$APP_DIR/storage/logs"
-            mkdir -p "$APP_DIR/bootstrap/cache"
-            chmod -R 775 "$APP_DIR/storage" "$APP_DIR/bootstrap/cache"
-
-            cd "$APP_DIR"
-
-            # Generate app key if missing
-            grep -q '^APP_KEY=$' .env && php artisan key:generate || true
-
-            php artisan config:cache
-            php artisan route:cache
-            php artisan view:cache
-            php artisan migrate --force
-            php artisan storage:link 2>/dev/null || true
-            chmod -R 775 storage bootstrap/cache
+      # The site once answered 200 for months while its CSS and JavaScript were
+      # missing, so check the files the page asks for, not only the page.
+      - name: Check the live site
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null "$SITE_URL/up"
+          html=$(curl -fsS "$SITE_URL/login")
+          assets=$(grep -oE "$SITE_URL/build/assets/[^\"]+" <<< "$html" | sort -u)
+          [ -n "$assets" ] || { echo "::error::The sign-in page references no built assets"; exit 1; }
+          for asset in $assets; do
+            curl -fsS -o /dev/null "$asset" || { echo "::error::Missing asset: $asset"; exit 1; }
+            echo "ok  $asset"
+          done
+          if [ "$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/.env")" = 200 ]; then echo "::error::.env is readable from the web"; exit 1; fi

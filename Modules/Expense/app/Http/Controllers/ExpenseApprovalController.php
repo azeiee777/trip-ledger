@@ -4,73 +4,89 @@ namespace Modules\Expense\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
-use Modules\Expense\Models\Expense;
 use Modules\Core\Mail\ExpenseDecisionMail;
+use Modules\Core\Services\AuditLogService;
+use Modules\Core\Services\SettlementEngine;
+use Modules\Expense\Models\Expense;
 
 class ExpenseApprovalController extends Controller
 {
+    public function __construct(
+        private SettlementEngine $engine,
+        private AuditLogService $auditLog,
+    ) {}
+
     public function approve(Request $request, Expense $expense)
     {
-        $this->authorize('update', $expense->trip);
-        abort_unless($expense->approval_status === 'pending_approval', 422, 'Expense is not pending approval.');
-
-        $expense->update([
-            'approval_status' => 'approved',
-            'approved_by'     => $request->user()->id,
-            'approved_at'     => now(),
+        return $this->decide($request, $expense, 'approved', [
+            'approved_by' => $request->user()->id,
+            'approved_at' => now(),
             'rejection_reason' => null,
         ]);
-
-        $expense->trip->refreshTotals();
-
-        $this->sendDecisionMail($expense, 'approved');
-
-        if ($request->expectsJson()) {
-            return response()->json(['success' => true]);
-        }
-
-        return redirect()->route('trips.show', ['trip' => $expense->trip, 'tab' => 'expenses'])->with('success', 'Expense approved.');
     }
 
     public function reject(Request $request, Expense $expense)
     {
-        $this->authorize('update', $expense->trip);
-        abort_unless($expense->approval_status === 'pending_approval', 422, 'Expense is not pending approval.');
+        $validated = $request->validate(['reason' => 'nullable|string|max:500']);
 
-        $validated = $request->validate([
-            'reason' => 'nullable|string|max:500',
-        ]);
-
-        $expense->update([
-            'approval_status'  => 'rejected',
+        return $this->decide($request, $expense, 'rejected', [
             'rejection_reason' => $validated['reason'] ?? null,
         ]);
-
-        $expense->trip->refreshTotals();
-
-        $this->sendDecisionMail($expense, 'rejected', $validated['reason'] ?? null);
-
-        if ($request->expectsJson()) {
-            return response()->json(['success' => true]);
-        }
-
-        return redirect()->route('trips.show', ['trip' => $expense->trip, 'tab' => 'expenses'])->with('success', 'Expense rejected.');
     }
 
-    private function sendDecisionMail(Expense $expense, string $decision, ?string $reason = null): void
+    private function decide(Request $request, Expense $expense, string $decision, array $attributes)
     {
-        $creatorUser = $expense->createdBy;
-        if (! $creatorUser?->email) {
+        $this->authorize('review', $expense);
+
+        $trip = $expense->trip;
+
+        $decided = DB::transaction(function () use ($expense, $trip, $decision, $attributes) {
+            // Re-read under a lock: two tabs must not both decide the same expense
+            $fresh = Expense::whereKey($expense->id)->lockForUpdate()->first();
+
+            if (! $fresh?->isPendingApproval()) {
+                return false;
+            }
+
+            $expense->update(['approval_status' => $decision, ...$attributes]);
+            $trip->refreshTotals();
+            $this->engine->syncPlan($trip);
+
+            return true;
+        });
+
+        $back = redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'expenses']);
+
+        if (! $decided) {
+            $message = 'This expense has already been reviewed.';
+
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $message], 422)
+                : $back->with('error', $message);
+        }
+
+        $this->auditLog->log($trip->id, $request->user()->id, "expense_{$decision}", null, $expense->attributesToArray());
+        $this->sendDecisionMail($expense, $decision);
+
+        return $request->expectsJson()
+            ? response()->json(['success' => true])
+            : $back->with('success', "“{$expense->title}” {$decision}.");
+    }
+
+    private function sendDecisionMail(Expense $expense, string $decision): void
+    {
+        if (! $expense->createdBy?->email) {
             return;
         }
 
         try {
-            Mail::to($creatorUser->email)->send(
-                new ExpenseDecisionMail($expense->trip, $expense, $decision, $reason)
+            Mail::to($expense->createdBy->email)->send(
+                new ExpenseDecisionMail($expense->trip, $expense, $decision, $expense->rejection_reason)
             );
-        } catch (\Exception $e) {
-            logger()->error('Expense decision mail failed', ['error' => $e->getMessage(), 'expense_id' => $expense->id]);
+        } catch (\Throwable $e) {
+            report($e);
         }
     }
 }

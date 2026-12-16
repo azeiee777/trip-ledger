@@ -17,14 +17,13 @@ class ExpensePendingApprovalMail extends Mailable
     public function __construct(
         public readonly Trip $trip,
         public readonly Expense $expense,
-        public readonly string $approveUrl,
-        public readonly string $rejectUrl,
+        public readonly string $reviewUrl,
     ) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "[Action Required] New expense pending approval in \"{$this->trip->name}\"",
+            subject: "“{$this->expense->title}” needs your approval in {$this->trip->name}",
         );
     }
 

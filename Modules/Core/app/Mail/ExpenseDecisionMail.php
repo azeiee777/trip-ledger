@@ -23,9 +23,8 @@ class ExpenseDecisionMail extends Mailable
 
     public function envelope(): Envelope
     {
-        $verb = $this->decision === 'approved' ? 'Approved ✅' : 'Rejected ❌';
         return new Envelope(
-            subject: "Expense \"{$this->expense->title}\" {$verb} in \"{$this->trip->name}\"",
+            subject: "“{$this->expense->title}” was {$this->decision} in {$this->trip->name}",
         );
     }
 

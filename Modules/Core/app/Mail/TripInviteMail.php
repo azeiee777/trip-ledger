@@ -24,7 +24,7 @@ class TripInviteMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "You're invited to join \"{$this->trip->name}\" on TripLedger",
+            subject: "You’re invited to {$this->trip->name} on TripLedger",
         );
     }
 

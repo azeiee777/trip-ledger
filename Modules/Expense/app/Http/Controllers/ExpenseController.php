@@ -4,207 +4,239 @@ namespace Modules\Expense\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
-use Modules\Trip\Models\Trip;
-use Modules\Expense\Models\Expense;
-use Modules\Core\Models\Category;
-use Modules\Core\Services\ExpenseSplitService;
-use Modules\Core\Services\AuditLogService;
 use Modules\Core\Mail\ExpensePendingApprovalMail;
+use Modules\Core\Models\Category;
+use Modules\Core\Services\AuditLogService;
+use Modules\Core\Services\ExpenseSplitService;
+use Modules\Core\Services\SettlementEngine;
+use Modules\Expense\Http\Requests\ExpenseRequest;
+use Modules\Expense\Models\Expense;
+use Modules\Expense\Support\ExpenseFilters;
+use Modules\Trip\Models\Trip;
+use Modules\Trip\Models\TripMember;
 
 class ExpenseController extends Controller
 {
     public function __construct(
         private ExpenseSplitService $splitService,
+        private SettlementEngine $engine,
         private AuditLogService $auditLog,
     ) {}
 
-    public function store(Request $request, Trip $trip)
+    /** Every expense across the user's trips. */
+    public function index(Request $request)
     {
-        $this->authorize('addExpense', $trip);
+        $user = $request->user();
+        $filters = new ExpenseFilters($request);
 
-        $validated = $request->validate([
-            'title'             => 'required|string|max:255',
-            'amount'            => 'required|numeric|min:0.01|max:9999999.99',
-            'expense_date'      => 'required|date',
-            'category_id'       => 'nullable|exists:categories,id',
-            'paid_by_member_id' => 'required|exists:trip_members,id',
-            'split_type'        => 'required|in:equal,custom,percentage,per_car,personal',
-            'car_group_id'      => 'nullable|exists:car_groups,id',
-            'note'              => 'nullable|string|max:500',
-            'splits'            => 'nullable|array',
-            'splits.*'          => 'numeric|min:0',
+        $matching = fn () => $filters->apply(Expense::visibleTo($user), $user);
+
+        $expenses = $filters->order($matching())
+            ->with(['trip', 'category', 'paidByMember.user', 'splits.member.user', 'carGroup', 'createdBy'])
+            ->paginate(config('ledger.per_page'))
+            ->withQueryString();
+
+        return view('expense::index', [
+            'expenses' => $expenses,
+            'filters' => $filters,
+            'matchingTotal' => $matching()->countable()->sum('amount'),
+            'trips' => Trip::visibleTo($user)->orderBy('name')->get(['id', 'name']),
+            'categories' => Category::orderBy('name')->get(),
         ]);
+    }
 
-        $carGroup = null;
-        if ($validated['split_type'] === 'per_car' && ! empty($validated['car_group_id'])) {
-            $carGroup = $trip->carGroups()->findOrFail($validated['car_group_id']);
+    /** CSV of the current view: same filters, same order, no pagination. */
+    public function export(Request $request)
+    {
+        $user = $request->user();
+        $filters = new ExpenseFilters($request);
+
+        $expenses = $filters->order($filters->apply(Expense::visibleTo($user), $user))
+            ->with(['trip', 'category', 'paidByMember.user', 'splits.member.user']);
+
+        // Spreadsheet apps run cells starting with these characters as formulas
+        $safe = fn (?string $text) => preg_match('/^[=+\-@\t\r]/', (string) $text) ? "'".$text : (string) $text;
+
+        return response()->streamDownload(function () use ($expenses, $safe) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // lets Excel detect UTF-8
+            fputcsv($out, ['Date', 'Trip', 'Expense', 'Category', 'Paid by', 'Amount (INR)', 'Split', 'Split between', 'Status', 'Note'], escape: '');
+
+            foreach ($expenses->lazy(200) as $expense) {
+                fputcsv($out, [
+                    $expense->expense_date->format('Y-m-d'),
+                    $safe($expense->trip->name),
+                    $safe($expense->title),
+                    $expense->category?->name,
+                    $safe($expense->paidByMember?->display_name),
+                    $expense->amount,
+                    $expense->split_label,
+                    $safe($expense->splits->where('is_excluded', false)
+                        ->map(fn ($s) => $s->member?->display_name.' '.$s->share_amount)->implode('; ')),
+                    Expense::STATUSES[$expense->approval_status]['label'] ?? $expense->approval_status,
+                    $safe($expense->note),
+                ], escape: '');
+            }
+
+            fclose($out);
+        }, 'tripledger-expenses-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function store(ExpenseRequest $request, Trip $trip)
+    {
+        $toExpenses = redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'expenses']);
+
+        // The form carries a one-time key, so a double click or a resent request
+        // cannot record the same expense twice.
+        $key = $this->submissionKey($request);
+
+        if ($key && ! Cache::add($key, true, now()->addHour())) {
+            return $toExpenses->with('success', 'That expense was already saved.');
         }
 
-        $currentMember = $trip->members()
-            ->where('user_id', $request->user()->id)
-            ->where('invite_status', 'accepted')
-            ->first();
+        $isAdmin = $trip->isManagedBy($request->user());
 
-        $isAdmin = $currentMember?->role === 'admin';
+        // Approval decides whether an expense counts towards the group ledger.
+        // Personal expenses never do, so there is nothing to approve.
+        $approved = $isAdmin || $request->input('split_type') === 'personal';
 
-        $expenseData = [
-            ...$validated,
-            'trip_id'         => $trip->id,
-            'created_by'      => $request->user()->id,
-            'approval_status' => $isAdmin ? 'approved' : 'pending_approval',
-            'approved_by'     => $isAdmin ? $request->user()->id : null,
-            'approved_at'     => $isAdmin ? now() : null,
-        ];
-        unset($expenseData['splits']);
+        try {
+            $expense = $this->splitService->createWithSplits($trip, [
+                ...$request->expenseData(),
+                'trip_id' => $trip->id,
+                'created_by' => $request->user()->id,
+                'approval_status' => $approved ? 'approved' : 'pending_approval',
+                'approved_by' => $isAdmin ? $request->user()->id : null,
+                'approved_at' => $approved ? now() : null,
+            ], $request->splits(), $request->carGroup());
+        } catch (\Throwable $e) {
+            if ($key) {
+                Cache::forget($key); // nothing was saved, so let them try again
+            }
 
-        $expense = $this->splitService->createWithSplits(
-            $trip,
-            $expenseData,
-            $validated['splits'] ?? [],
-            $carGroup,
-        );
+            throw $e;
+        }
 
-        $this->auditLog->log($trip->id, $request->user()->id, 'expense_created', null, $expense->toArray());
+        $this->engine->syncPlan($trip);
+        $this->auditLog->log($trip->id, $request->user()->id, 'expense_created', null, $expense->attributesToArray());
 
-        if (! $isAdmin) {
+        if (! $approved) {
             $this->notifyAdminOfPendingExpense($trip, $expense);
         }
-
-        $successMsg = $isAdmin
-            ? "Expense \"{$expense->title}\" added."
-            : "Expense \"{$expense->title}\" submitted for admin approval.";
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'expense' => $expense->load('category', 'paidByMember')]);
         }
 
-        return redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'expenses'])->with('success', $successMsg);
+        return $toExpenses->with('success', $approved
+            ? "“{$expense->title}” added."
+            : "“{$expense->title}” sent to the trip organiser for approval.");
     }
 
     public function edit(Expense $expense)
     {
-        $this->authorize('view', $expense->trip);
-        $this->gateCanModify($expense, auth()->user());
+        $this->authorize('update', $expense);
 
-        $categories = Category::all();
-        $trip = $expense->trip()->with('activeMembers', 'carGroups')->first();
         $expense->load('splits');
-        return view('expense::edit', compact('expense', 'categories', 'trip'));
+        $trip = $expense->trip;
+
+        // People who were deactivated since stay selectable on the expenses they
+        // are already part of; otherwise saving would silently drop their share.
+        $involved = $expense->splits->pluck('trip_member_id')->push($expense->paid_by_member_id);
+
+        $members = $trip->members()->with('user')->orderBy('id')->get()
+            ->filter(fn (TripMember $m) => $m->is_active || $involved->contains($m->id))
+            ->values();
+
+        return view('expense::edit', [
+            'expense' => $expense,
+            'trip' => $trip,
+            'members' => $members,
+            'carGroups' => $trip->carGroups,
+            'categories' => Category::orderBy('name')->get(),
+        ]);
     }
 
-    public function update(Request $request, Expense $expense)
+    public function update(ExpenseRequest $request, Expense $expense)
     {
-        $this->authorize('view', $expense->trip);
-        $this->gateCanModify($expense, $request->user());
+        $trip = $expense->trip;
+        $before = $expense->attributesToArray();
+        $data = $request->expenseData();
+        $isAdmin = $trip->isManagedBy($request->user());
+        $needsApproval = ! $isAdmin && $data['split_type'] !== 'personal';
 
-        $validated = $request->validate([
-            'title'             => 'required|string|max:255',
-            'amount'            => 'required|numeric|min:0.01|max:9999999.99',
-            'expense_date'      => 'required|date',
-            'category_id'       => 'nullable|exists:categories,id',
-            'paid_by_member_id' => 'required|exists:trip_members,id',
-            'split_type'        => 'required|in:equal,custom,percentage,per_car,personal',
-            'car_group_id'      => 'nullable|exists:car_groups,id',
-            'note'              => 'nullable|string|max:500',
-            'splits'            => 'nullable|array',
-            'splits.*'          => 'numeric|min:0',
-        ]);
-
-        $oldData  = $expense->toArray();
-        $carGroup = null;
-        if ($validated['split_type'] === 'per_car' && ! empty($validated['car_group_id'])) {
-            $carGroup = $expense->trip->carGroups()->findOrFail($validated['car_group_id']);
+        // Changes by regular members go back to the organiser for review
+        if (! $isAdmin) {
+            $data += [
+                'approval_status' => $needsApproval ? 'pending_approval' : 'approved',
+                'approved_by' => null,
+                'approved_at' => $needsApproval ? null : now(),
+                'rejection_reason' => null,
+            ];
         }
 
-        $currentMember = $expense->trip->members()
-            ->where('user_id', $request->user()->id)
-            ->where('invite_status', 'accepted')
-            ->first();
+        $expense = $this->splitService->updateWithSplits($expense, $trip, $data, $request->splits(), $request->carGroup());
 
-        $isAdmin = $currentMember?->role === 'admin';
+        $this->engine->syncPlan($trip);
+        $this->auditLog->log($trip->id, $request->user()->id, 'expense_updated', $before, $expense->attributesToArray());
 
-        $expenseData = $validated;
-        unset($expenseData['splits']);
-
-        // Non-admin edits reset approval
-        if (! $isAdmin) {
-            $expenseData['approval_status'] = 'pending_approval';
-            $expenseData['approved_by']     = null;
-            $expenseData['approved_at']     = null;
-            $expenseData['rejection_reason'] = null;
-        }
-
-        $expense = $this->splitService->updateWithSplits(
-            $expense,
-            $expense->trip,
-            $expenseData,
-            $validated['splits'] ?? [],
-            $carGroup,
-        );
-
-        $this->auditLog->log($expense->trip_id, $request->user()->id, 'expense_updated', $oldData, $expense->toArray());
-
-        if (! $isAdmin) {
-            $this->notifyAdminOfPendingExpense($expense->trip, $expense);
+        if ($needsApproval) {
+            $this->notifyAdminOfPendingExpense($trip, $expense);
         }
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true, 'expense' => $expense->load('category', 'paidByMember')]);
         }
 
-        return redirect()->route('trips.show', ['trip' => $expense->trip, 'tab' => 'expenses'])->with('success', 'Expense updated.');
+        return redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'expenses'])
+            ->with('success', $needsApproval ? 'Changes sent to the trip organiser for approval.' : 'Expense updated.');
     }
 
     public function destroy(Request $request, Expense $expense)
     {
-        $this->authorize('view', $expense->trip);
-        $this->gateCanModify($expense, $request->user());
+        $this->authorize('delete', $expense);
 
-        $oldData = $expense->toArray();
-        $trip    = $expense->trip;
+        $trip = $expense->trip;
+        $before = $expense->attributesToArray();
 
         $expense->delete();
         $trip->refreshTotals();
+        $this->engine->syncPlan($trip);
 
-        $this->auditLog->log($trip->id, $request->user()->id, 'expense_deleted', $oldData, null);
+        $this->auditLog->log($trip->id, $request->user()->id, 'expense_deleted', $before, null);
 
         if ($request->expectsJson()) {
             return response()->json(['success' => true]);
         }
 
-        return redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'expenses'])->with('success', 'Expense removed.');
+        return redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'expenses'])->with('success', 'Expense deleted.');
     }
 
-    private function gateCanModify(Expense $expense, \App\Models\User $user): void
+    private function submissionKey(Request $request): ?string
     {
-        $member = $expense->trip->members()
-            ->where('user_id', $user->id)
-            ->where('invite_status', 'accepted')
-            ->first();
+        $key = $request->input('_submission');
 
-        $isAdmin    = $member?->role === 'admin';
-        $isCreator  = $expense->created_by === $user->id;
-
-        abort_unless($isAdmin || $isCreator, 403, 'You cannot modify this expense.');
+        return is_string($key) && preg_match('/^[\w-]{8,64}$/', $key)
+            ? "expense-submission:{$request->user()->id}:{$key}"
+            : null;
     }
 
     private function notifyAdminOfPendingExpense(Trip $trip, Expense $expense): void
     {
-        $adminMember = $trip->members()->where('role', 'admin')->first();
-        $adminEmail  = $adminMember?->user?->email;
-
-        if (! $adminEmail) {
+        if (! $trip->owner?->email) {
             return;
         }
 
-        $approveUrl = route('expenses.approve', $expense);
-        $rejectUrl  = route('expenses.reject', $expense);
+        // Approving changes data, so the email links to the review screen
+        // instead of to the approve/reject actions themselves.
+        $reviewUrl = route('trips.show', ['trip' => $trip, 'tab' => 'expenses', 'status' => 'pending_approval']);
 
         try {
-            Mail::to($adminEmail)->send(new ExpensePendingApprovalMail($trip, $expense, $approveUrl, $rejectUrl));
-        } catch (\Exception $e) {
-            logger()->error('Approval notification mail failed', ['error' => $e->getMessage(), 'expense_id' => $expense->id]);
+            Mail::to($trip->owner->email)->send(new ExpensePendingApprovalMail($trip, $expense, $reviewUrl));
+        } catch (\Throwable $e) {
+            report($e);
         }
     }
 }

@@ -1,0 +1,155 @@
+<?php
+
+namespace Modules\Expense\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+use Modules\Core\Support\Money;
+use Modules\Expense\Models\Expense;
+use Modules\Trip\Models\CarGroup;
+use Modules\Trip\Models\Trip;
+
+/** Validates creating (trip route) and editing (expense route) an expense. */
+class ExpenseRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->expense()
+            ? $this->user()->can('update', $this->expense())
+            : $this->user()->can('addExpense', $this->trip());
+    }
+
+    public function trip(): Trip
+    {
+        return $this->route('trip') ?? $this->expense()->trip;
+    }
+
+    public function expense(): ?Expense
+    {
+        return $this->route('expense');
+    }
+
+    public function rules(): array
+    {
+        $inThisTrip = fn (string $table) => Rule::exists($table, 'id')->where('trip_id', $this->trip()->id);
+
+        return [
+            'title' => ['required', 'string', 'max:255'],
+            'amount' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:9999999.99'],
+            'expense_date' => ['required', 'date', 'after_or_equal:2000-01-01', 'before:2100-01-01'],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'paid_by_member_id' => ['required', 'integer', $inThisTrip('trip_members')],
+            'split_type' => ['required', Rule::in(array_keys(Expense::SPLIT_TYPES))],
+            'car_group_id' => ['nullable', 'required_if:split_type,per_car', 'integer', $inThisTrip('car_groups')],
+            'note' => ['nullable', 'string', 'max:500'],
+            'splits' => ['nullable', 'array'],
+            'splits.*' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999.99'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'paid_by_member_id.required' => 'Choose who paid for this expense.',
+            'paid_by_member_id.exists' => 'The person who paid must be part of this trip.',
+            'car_group_id.required_if' => 'Choose which car group shares this expense.',
+            'car_group_id.exists' => 'That car group is not part of this trip.',
+            'amount.decimal' => 'Use at most two decimal places.',
+            'splits.*.decimal' => 'Use at most two decimal places for each person.',
+            'splits.*.numeric' => 'Each share must be a number.',
+            'splits.*.min' => 'A share cannot be negative.',
+        ];
+    }
+
+    public function attributes(): array
+    {
+        return [
+            'expense_date' => 'date',
+            'paid_by_member_id' => 'paid by',
+            'category_id' => 'category',
+            'car_group_id' => 'car group',
+        ];
+    }
+
+    public function after(): array
+    {
+        return [function (Validator $validator) {
+            if ($validator->errors()->isEmpty()) {
+                $this->checkSplits($validator);
+            }
+        }];
+    }
+
+    private function checkSplits(Validator $validator): void
+    {
+        $type = $this->input('split_type');
+        $splits = $this->splits();
+
+        if ($splits !== []) {
+            $known = $this->trip()->members()->whereIn('id', array_keys($splits))->count();
+
+            if ($known !== count($splits)) {
+                $validator->errors()->add('splits', 'Everyone in the split must be part of this trip.');
+
+                return;
+            }
+        }
+
+        $total = array_sum(array_map(Money::toMinor(...), $splits));
+
+        $message = match ($type) {
+            // The form always submits its checkboxes, so nothing ticked means
+            // nobody was chosen. API callers may omit splits to mean everyone.
+            'equal' => $splits === [] && $this->has('_form') ? 'Choose at least one person to split with.' : null,
+            'custom' => $total !== ($amount = Money::toMinor($this->input('amount')))
+                ? sprintf(
+                    'The amounts add up to %s, but the expense is %s.',
+                    Money::format(Money::fromMinor($total)),
+                    Money::format(Money::fromMinor($amount)),
+                ) : null,
+            'percentage' => $total !== 10000
+                ? sprintf('The percentages add up to %s%%. They must total exactly 100%%.', rtrim(rtrim(number_format($total / 100, 2), '0'), '.'))
+                : null,
+            'per_car' => $this->trip()->members()
+                ->whereIn('id', $this->carGroup()?->member_ids ?? [])
+                ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $this->expense()?->splits()->pluck('trip_member_id') ?? []))
+                ->doesntExist() ? 'That car group has no active members.' : null,
+            default => null,
+        };
+
+        if ($message) {
+            $validator->errors()->add($type === 'per_car' ? 'car_group_id' : 'splits', $message);
+        }
+    }
+
+    /**
+     * Shares keyed by member ID, without the blanks.
+     *
+     * @return array<int, string>
+     */
+    public function splits(): array
+    {
+        if (! in_array($this->input('split_type'), ['equal', 'custom', 'percentage'], true)) {
+            return [];
+        }
+
+        return array_filter((array) $this->input('splits', []), fn ($value) => $value !== null && $value !== '');
+    }
+
+    public function carGroup(): ?CarGroup
+    {
+        return $this->input('split_type') === 'per_car'
+            ? $this->trip()->carGroups()->find($this->input('car_group_id'))
+            : null;
+    }
+
+    /** Column values for the expense itself. */
+    public function expenseData(): array
+    {
+        return [
+            ...$this->safe()->except('splits'),
+            'car_group_id' => $this->carGroup()?->id,
+        ];
+    }
+}

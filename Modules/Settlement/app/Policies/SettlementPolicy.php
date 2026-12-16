@@ -1,0 +1,28 @@
+<?php
+
+namespace Modules\Settlement\Policies;
+
+use App\Models\User;
+use Modules\Settlement\Models\Settlement;
+
+class SettlementPolicy
+{
+    /** Only the payer themselves or the trip organiser can record a payment. */
+    public function pay(User $user, Settlement $settlement): bool
+    {
+        $trip = $settlement->trip;
+
+        if (! $trip) {
+            return false;
+        }
+
+        return $trip->isManagedBy($user)
+            || ($settlement->payer?->user_id === $user->id && $settlement->payer->hasAccepted());
+    }
+
+    /** Reversing a recorded payment is reserved for the trip organiser. */
+    public function reopen(User $user, Settlement $settlement): bool
+    {
+        return $settlement->trip?->isManagedBy($user) ?? false;
+    }
+}

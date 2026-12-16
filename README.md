@@ -1,58 +1,85 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# TripLedger
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Shared expenses for group trips: record who paid, split it the way you agreed, and settle up.
 
-## About Laravel
+Laravel 13 · PHP 8.4 · MySQL / MariaDB · Blade, Alpine.js and Tailwind CSS. There is no queue worker, Redis or Node process to run in production, so it fits shared hosting.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Run it locally
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed      # tables and the default categories
+npm run build
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+`composer dev` starts the server, the log viewer and Vite together. Mail is written to `storage/logs/laravel.log` unless you configure SMTP.
 
-## Contributing
+```bash
+php vendor/bin/phpunit          # in-memory SQLite
+DB_CONNECTION=mysql DB_DATABASE=tripledger_test php vendor/bin/phpunit
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Where things are
 
-## Code of Conduct
+Each feature is a module under `Modules/` with its own routes, controllers, models and views.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Module | Contains |
+|---|---|
+| `Core` | Money, splits, the settlement engine, the activity log, emails |
+| `Trip` | Trips, the trip page and its tabs, itinerary, join codes, guest view, PDF |
+| `Expense` | Expenses, approval, filters shared by every table, CSV export |
+| `Member` | People on a trip, invites, car groups |
+| `Settlement` | Payment plans and recorded payments |
+| `Report` | Cross-trip summary and the trip report |
+| `Dashboard` | Dashboard and activity feed |
 
-## Security Vulnerabilities
+Shared interface pieces live in `resources/views/components/ui`. Colours, type and component classes are defined once, in `tailwind.config.js` and `resources/css/app.css`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## How the money works
 
-## License
+These rules are covered by `tests/Feature/ExpenseTest.php` and `tests/Feature/SettlementTest.php`.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- Arithmetic is done in whole paise (`Modules\Core\Support\Money`). Left-over paise are handed out one at a time, so shares always add up to the expense.
+- An expense counts once it is approved and is not personal. The organiser's own expenses are approved immediately.
+- **Balance = paid − share + payments sent − payments received.** On every trip the balances add up to zero.
+- A settlement plan is a list of payments that clears those balances. After it is created it follows every change to the expenses, and recorded payments are never altered.
+- Deactivating someone leaves them out of new expenses. What they already owe stays.
+
+## Deploying to Hostinger
+
+Every push to `main` runs the tests and then deploys through `.github/workflows/deploy.yml`:
+
+```
+/home/<user>/tripledger                  Laravel, outside the web root
+/home/<user>/domains/<site>/public_html  contents of public/ with deploy/public_html-index.php as index.php
+```
+
+`deploy/post-deploy.sh` then backs up the database, runs migrations and rebuilds the caches. The workflow fails if the live site does not load its CSS and JavaScript.
+
+It needs these repository secrets: `HOSTINGER_SSH_HOST`, `HOSTINGER_SSH_USER`, `HOSTINGER_SSH_KEY`, and `HOSTINGER_SSH_KEY_PASSPHRASE` if the key has one.
+
+On a new server, create `tripledger/.env` by hand. These values matter in production:
+
+```ini
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://your-domain
+DB_CONNECTION=mysql
+SESSION_SECURE_COOKIE=true
+QUEUE_CONNECTION=sync
+MAIL_MAILER=smtp
+```
+
+After the first deploy, add the default categories once with `php artisan db:seed --force`.
+
+### Backups
+
+`php artisan ledger:backup` writes a compressed dump to `storage/app/private/backups` and keeps the last ten. To restore one:
+
+```bash
+gunzip < tripledger-YYYYMMDD-HHMMSS.sql.gz | mysql -u USER -p DATABASE
+```
