@@ -151,7 +151,7 @@
     }
     dialog::backdrop { background: rgb(10 16 43 / 0.45); }
     dialog.modal[open] {
-        @apply fixed left-1/2 top-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card shadow-pop;
+        @apply fixed left-1/2 top-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain rounded-card shadow-pop;
         animation: dialog-in 0.16s ease-out;
     }
     dialog.drawer[open] {

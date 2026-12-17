@@ -211,6 +211,54 @@ class SettlementTest extends TestCase
         $this->actingAs($this->owner)->get("/trips/{$this->trip->id}?tab=settlement")->assertSee('not fully split')->assertSee('Old hotel bill');
     }
 
+    public function test_plans_stored_by_the_previous_version_are_flagged_and_repaired(): void
+    {
+        $this->addExpense($this->owner, $this->trip, $this->a, ['amount' => '450']);
+
+        // The old engine ignored earlier payments when it priced the next plan: B
+        // paid 100 of a 150 share and was then asked for the full 150 again.
+        $row = fn (TripMember $payer, $amount, $paid, $status) => Settlement::create([
+            'trip_id' => $this->trip->id, 'payer_member_id' => $payer->id, 'receiver_member_id' => $this->a->id,
+            'amount' => $amount, 'paid_amount' => $paid, 'status' => $status,
+        ]);
+        $paid = $row($this->b, 100, 100, 'paid');
+        $row($this->b, 150, 0, 'pending');
+        $row($this->c, 150, 0, 'pending');
+
+        $tab = "/trips/{$this->trip->id}?tab=settlement";
+        $this->get($tab)->assertSee('out of date');
+        $this->get('/settlements')->assertSee('out of date');
+
+        $this->calculate();
+
+        $this->assertEquals(["{$this->b->id}>{$this->a->id}" => 50.0, "{$this->c->id}>{$this->a->id}" => 150.0], $this->due());
+        $this->assertSame('100.00', $paid->fresh()->paid_amount);
+        $this->assertPlanClearsLedger();
+        $this->get($tab)->assertDontSee('out of date');
+        $this->get('/settlements')->assertDontSee('out of date');
+    }
+
+    public function test_current_plans_are_never_called_outdated(): void
+    {
+        $outdated = fn () => app(SettlementEngine::class)->outdatedPlans([$this->trip->id])->all();
+
+        $this->assertSame([], $outdated());
+        $expense = $this->addExpense($this->owner, $this->trip, $this->a, ['amount' => '100']);
+        $this->calculate();
+        $this->assertSame([], $outdated());
+        $this->pay(Settlement::first(), '10.01');
+        $this->assertSame([], $outdated());
+        $this->addExpense($this->owner, $this->trip, $this->b, ['amount' => '333.33']);
+        $this->assertSame([], $outdated());
+        $this->actingAs($this->owner)->delete("/expenses/{$expense->id}");
+        $this->assertSame([], $outdated());
+
+        // Incomplete splits have their own warning; recalculating cannot fix them
+        $broken = $this->addExpense($this->owner, $this->trip, $this->a);
+        ExpenseSplit::where('expense_id', $broken->id)->limit(1)->delete();
+        $this->assertSame([], $outdated());
+    }
+
     public function test_upi_link_is_complete_and_only_offered_to_the_payer(): void
     {
         $payer = User::factory()->create();

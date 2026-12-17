@@ -9,7 +9,7 @@
 
     <div class="divide-y divide-line [&>section]:grid [&>section]:gap-x-10 [&>section]:gap-y-5 [&>section]:py-8 first:[&>section]:pt-2 lg:[&>section]:grid-cols-[260px_minmax(0,1fr)]">
         <section>
-            <div><h2 class="font-semibold">Profile</h2><p class="mt-1 text-slate-500">Your name is shown to everyone you travel with. Phone and UPI ID are shown to trip organisers.</p></div>
+            <div><h2 class="font-semibold">Profile</h2><p class="mt-1 text-slate-500">Your name is shown to everyone you travel with. Trip organisers also see your email, phone and UPI ID, and people who owe you can pay to that UPI ID.</p></div>
             <form method="POST" action="{{ route('profile.update') }}" class="card">
                 @csrf @method('PATCH')
                 <div class="space-y-5 p-5 sm:p-6">

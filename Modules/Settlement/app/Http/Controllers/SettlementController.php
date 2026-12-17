@@ -61,6 +61,7 @@ class SettlementController extends Controller
             'toCollect' => $open->whereIn('receiver_member_id', $memberships->pluck('id'))->values(),
             'unplanned' => $balances->reject(fn ($b) => $planned->contains($b->trip->id))->values(),
             'history' => $mine->where('status', 'paid')->values(),
+            'outdated' => $memberships->whereIn('trip_id', $this->engine->outdatedPlans($memberships->pluck('trip_id')))->pluck('trip')->values(),
         ]);
     }
 

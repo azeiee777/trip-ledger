@@ -13,13 +13,26 @@ $ordered = $yours->concat($open->diff($yours));
     </x-ui.alert>
 @endif
 
+@if($outdated)
+    <x-ui.alert tone="warning" class="mb-5" title="This payment plan is out of date">
+        {{ $isAdmin ? 'It does not match the balances below, so hold off on paying. Recalculating keeps every payment already recorded.' : 'It does not match the balances below. Wait until the trip organiser has recalculated it before you pay.' }}
+        @if($isAdmin)
+            <x-slot:action>
+                <form method="POST" action="{{ route('trips.settlements.calculate', $trip) }}">@csrf
+                    <button type="submit" class="btn btn-primary btn-sm">Recalculate</button>
+                </form>
+            </x-slot:action>
+        @endif
+    </x-ui.alert>
+@endif
+
 <section class="card mb-5">
     <div class="card-head">
         <div>
             <h2 class="card-title">Who pays whom</h2>
             @if($open->isNotEmpty())<p class="card-note">{{ $open->count() }} {{ Str::plural('payment', $open->count()) }} left to settle everyone</p>@endif
         </div>
-        @if($isAdmin && $settlements->isNotEmpty())
+        @if($isAdmin && $settlements->isNotEmpty() && ! $outdated)
             <form method="POST" action="{{ route('trips.settlements.calculate', $trip) }}">@csrf
                 <button type="submit" class="btn btn-secondary btn-sm" title="Work the plan out again from the current expenses"><x-ui.icon name="refresh-cw" :size="15" />Recalculate</button>
             </form>

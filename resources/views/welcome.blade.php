@@ -5,11 +5,11 @@
     <meta name="description" content="Track shared expenses on group trips, split them fairly, and settle up with a short list of payments.">
 </head>
 <body class="bg-white text-base">
-<header class="mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+<header class="mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-2 px-5 sm:gap-4 sm:px-8">
     <a href="{{ route('home') }}" class="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-slate-900"><x-ui.logo :size="30" />TripLedger</a>
     <nav class="flex items-center gap-1 sm:gap-2" aria-label="Account">
-        <a href="{{ route('login') }}" class="btn btn-ghost">Sign in</a>
-        <a href="{{ route('register') }}" class="btn btn-primary">Create account</a>
+        <a href="{{ route('login') }}" class="btn btn-ghost max-sm:px-2.5">Sign in</a>
+        <a href="{{ route('register') }}" class="btn btn-primary max-sm:px-3">Create account</a>
     </nav>
 </header>
 

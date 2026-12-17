@@ -280,6 +280,7 @@ class TripController extends Controller
             'ledger' => $this->engine->ledger($trip),
             'settlements' => $this->settlementsOf($trip),
             'unbalanced' => $this->engine->unbalancedExpenses($trip),
+            'outdated' => $this->engine->outdatedPlans([$trip->id])->isNotEmpty(),
         ];
     }
 

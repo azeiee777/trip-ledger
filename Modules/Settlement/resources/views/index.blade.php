@@ -3,6 +3,13 @@
 
     <div class="card mb-5">@include('settlement::partials.position', ['detailed' => true])</div>
 
+    @foreach($outdated as $trip)
+        <x-ui.alert tone="warning" class="mb-5" :title="'The payment plan for '.$trip->name.' is out of date'">
+            {{ $trip->isManagedBy(auth()->user()) ? 'Recalculate it before anyone pays. Recorded payments are kept.' : 'Wait until the organiser has recalculated it before you pay.' }} Your balance above is correct.
+            <x-slot:action><a href="{{ route('trips.show', ['trip' => $trip, 'tab' => 'settlement']) }}" class="btn btn-secondary btn-sm">Open trip</a></x-slot:action>
+        </x-ui.alert>
+    @endforeach
+
     @foreach([['You pay', $toPay], ['You collect', $toCollect]] as [$heading, $items])
         @if($items->isNotEmpty())
             <section class="card mb-5">

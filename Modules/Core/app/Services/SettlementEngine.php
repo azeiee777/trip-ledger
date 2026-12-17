@@ -9,6 +9,7 @@ use Modules\Expense\Models\Expense;
 use Modules\Expense\Models\ExpenseSplit;
 use Modules\Settlement\Models\Settlement;
 use Modules\Trip\Models\Trip;
+use Modules\Trip\Models\TripMember;
 
 class SettlementEngine
 {
@@ -208,6 +209,45 @@ class SettlementEngine
                 ]);
             }
         });
+    }
+
+    /**
+     * Trips whose payment plan would not clear the balances if everyone paid it.
+     *
+     * Plans follow the ledger by themselves now. Plans stored before recorded
+     * payments were part of the balance can still ask for too much, and need one
+     * recalculation. Trips with incomplete splits are left out: no plan can clear
+     * those, and unbalancedExpenses() reports them.
+     *
+     * @param  iterable<int>  $tripIds
+     * @return Collection<int, int> trip IDs
+     */
+    public function outdatedPlans(iterable $tripIds): Collection
+    {
+        $plans = Settlement::whereIn('trip_id', collect($tripIds))->get()->groupBy('trip_id');
+
+        if ($plans->isEmpty()) {
+            return collect();
+        }
+
+        $tripOf = TripMember::whereIn('trip_id', $plans->keys())->pluck('trip_id', 'id');
+        $nets = collect($this->positions($tripOf->keys()))->map(fn (array $row) => $row['net']);
+
+        return $plans->filter(function (Collection $rows, int $tripId) use ($tripOf, $nets) {
+            $left = $nets->filter(fn ($net, $memberId) => $tripOf[$memberId] === $tripId)->all();
+
+            if (array_sum($left) !== 0) {
+                return false;
+            }
+
+            foreach ($rows->where('status', '!=', 'paid') as $row) {
+                $due = Money::toMinor($row->remaining_amount);
+                $left[$row->payer_member_id] += $due;
+                $left[$row->receiver_member_id] -= $due;
+            }
+
+            return array_filter($left) !== [];
+        })->keys();
     }
 
     /** Keep an existing plan current after the ledger changed. */
