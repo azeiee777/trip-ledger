@@ -1,0 +1,51 @@
+name: Import trips
+
+# Brings in trips from the TRIP_IMPORT secret: the JSON file for ledger:import,
+# gzipped and base64 encoded. Run "check" first. Delete the secret afterwards.
+# This log is public, and the command prints counts only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check tries everything and undoes it
+        type: choice
+        options: [check, import]
+        default: check
+
+# Never at the same time as a deploy
+concurrency:
+  group: hostinger
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1
+        env:
+          TRIP_IMPORT: ${{ secrets.TRIP_IMPORT }}
+          MODE: ${{ inputs.mode }}
+        with:
+          host: ${{ secrets.HOSTINGER_SSH_HOST }}
+          username: ${{ secrets.HOSTINGER_SSH_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
+          port: 65002
+          envs: TRIP_IMPORT,MODE
+          script: |
+            set -eu
+            [ -n "$TRIP_IMPORT" ] || { echo "The TRIP_IMPORT secret is empty"; exit 1; }
+            PHP=php; [ -x /opt/alt/php84/usr/bin/php ] && PHP=/opt/alt/php84/usr/bin/php
+            cd /home/u481666576/tripledger
+            umask 077
+            file=$(mktemp); trap 'rm -f "$file"' EXIT
+            printf %s "$TRIP_IMPORT" | base64 -d | gunzip > "$file"
+            if [ "$MODE" = import ]; then
+              $PHP artisan ledger:backup
+              $PHP artisan ledger:import "$file"
+            else
+              $PHP artisan ledger:import "$file" --check
+            fi

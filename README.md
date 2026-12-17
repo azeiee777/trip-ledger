@@ -94,6 +94,16 @@ MAIL_MAILER=smtp
 
 After the first deploy, add the default categories once with `php artisan db:seed --force`.
 
+### Importing old trips
+
+`php artisan ledger:import trips.json` adds finished trips with their people, expenses and payments. The file also says what each trip should add up to, and nothing is saved unless all of it matches. Trips that already exist are skipped, and `--check` tries everything without saving. `tests/Feature/ImportTripsTest.php` shows the format.
+
+To run it on the server, store the file as a secret, start the "Import trips" workflow with `check` and then `import`, and delete the secret:
+
+```bash
+gzip -c trips.json | base64 -w0 | gh secret set TRIP_IMPORT
+```
+
 ### Backups
 
 `php artisan ledger:backup` writes a compressed dump to `storage/app/private/backups` and keeps the last ten. To restore one:
