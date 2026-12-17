@@ -32,12 +32,28 @@ Each feature is a module under `Modules/` with its own routes, controllers, mode
 | `Core` | Money, splits, the settlement engine, the activity log, emails |
 | `Trip` | Trips, the trip page and its tabs, itinerary, join codes, guest view, PDF |
 | `Expense` | Expenses, approval, filters shared by every table, CSV export |
-| `Member` | People on a trip, invites, car groups |
+| `Member` | The people list and profiles, who is on a trip, invites, car groups |
 | `Settlement` | Payment plans and recorded payments |
 | `Report` | Cross-trip summary and the trip report |
 | `Dashboard` | Dashboard and activity feed |
 
 Shared interface pieces live in `resources/views/components/ui`. Colours, type and component classes are defined once, in `tailwind.config.js` and `resources/css/app.css`.
+
+## People
+
+Everybody is one row in `people`, whether or not they have an account. `trip_members` says who is on which trip and points to that row (`person_id`), so amounts can be added up per person.
+
+- Adding a name to a trip reuses the organiser's existing person or saves a new one (`Modules\Member\Services\PeopleDirectory`).
+- When somebody accepts an invite, their guest record is joined with their account. Nobody gets access to a trip without accepting.
+- Details are visible to whoever added the person and to organisers of their trips. Account holders manage their own.
+- Amounts per person come from the trip balances (`PersonLedger`), so a profile and a trip can never disagree.
+
+## Look and motion
+
+- Headings and large amounts use Anek Latin, subset to 35 KB in `resources/fonts`. Text uses Geist.
+- `App\Support\TripScene` draws the cover of each trip as SVG from its type and ID. There are no image files.
+- Pages animate with cross-document view transitions. Two elements with the same `view-transition-name` on one page cancel the animation, so names carry IDs (`trip-12`, `person-7`).
+- Everything respects the reduced motion setting of the device.
 
 ## How the money works
 

@@ -28,9 +28,9 @@ $every = (int) ceil(count($points) / 12); // thin out labels on daily charts
             @foreach(range(0, 4) as $line)<span class="absolute inset-x-0 border-t {{ $line === 4 ? 'border-line-strong' : 'border-line-soft' }}" style="top:{{ $line * 25 }}%"></span>@endforeach
             <div class="absolute inset-0 flex">
                 @foreach($points as $point)
-                    <div class="group relative flex min-w-0 flex-1 items-end justify-center gap-0.5 px-px hover:bg-slate-900/[0.03]">
-                        <span class="w-full max-w-5 rounded-t bg-accent-600 transition-opacity group-hover:opacity-85" style="height:{{ $point['group'] / $top * 100 }}%"></span>
-                        <span class="w-full max-w-5 rounded-t bg-share-500 transition-opacity group-hover:opacity-85" style="height:{{ $point['mine'] / $top * 100 }}%"></span>
+                    <div class="group relative flex min-w-0 flex-1 items-end justify-center gap-0.5 px-px rounded-t-[10px] transition-colors hover:bg-navy-900/[0.04]">
+                        <span class="grow-y w-full max-w-[22px] rounded-t-[7px] bg-accent-600 transition-opacity group-hover:opacity-85" style="--i:{{ $loop->index }};height:{{ $point['group'] / $top * 100 }}%"></span>
+                        <span class="grow-y w-full max-w-[22px] rounded-t-[7px] bg-share-500 transition-opacity group-hover:opacity-85" style="--i:{{ $loop->index + 2 }};height:{{ $point['mine'] / $top * 100 }}%"></span>
                         <span @class(['pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-control bg-navy-900 px-3 py-2 text-left text-[13px] text-white shadow-pop group-hover:block', match (true) { $loop->index < count($points) / 4 => 'left-0', $loop->index >= count($points) * 3 / 4 => 'right-0', default => 'left-1/2 -translate-x-1/2' }])
                               style="bottom:{{ min(60, max($point['group'], $point['mine']) / $top * 100) }}%">
                             <span class="mb-1 block text-white/70">{{ $point['title'] }}</span>

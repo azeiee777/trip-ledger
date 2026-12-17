@@ -8,7 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
-use Modules\Trip\Models\TripMember;
+use Modules\Member\Services\PeopleDirectory;
 
 class AuthenticatedSessionController extends Controller
 {
@@ -23,17 +23,15 @@ class AuthenticatedSessionController extends Controller
     /**
      * Handle an incoming authentication request.
      */
-    public function store(LoginRequest $request): RedirectResponse
+    public function store(LoginRequest $request, PeopleDirectory $directory): RedirectResponse
     {
         $request->authenticate();
 
         $request->session()->regenerate();
 
-        // Link any trip invites sent to this email that weren't linked to an account yet
-        $user = $request->user();
-        TripMember::where('invite_email', $user->email)
-            ->whereNull('user_id')
-            ->update(['user_id' => $user->id]);
+        if ($request->user()->hasVerifiedEmail()) {
+            $directory->claimInvites($request->user());
+        }
 
         return redirect()->intended(route('dashboard', absolute: false));
     }

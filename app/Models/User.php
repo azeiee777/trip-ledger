@@ -3,11 +3,15 @@
 namespace App\Models;
 
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Modules\Member\Models\Person;
+use Modules\Member\Services\PeopleDirectory;
+use Modules\Trip\Models\Trip;
+use Modules\Trip\Models\TripMember;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -24,17 +28,29 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
-            'password'          => 'hashed',
+            'password' => 'hashed',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::created(fn (User $user) => app(PeopleDirectory::class)->forUser($user));
+        static::updated(fn (User $user) => app(PeopleDirectory::class)->syncFromAccount($user));
+    }
+
+    /** The user's own entry in the people list. */
+    public function person()
+    {
+        return $this->hasOne(Person::class);
     }
 
     public function trips()
     {
-        return $this->hasMany(\Modules\Trip\Models\Trip::class);
+        return $this->hasMany(Trip::class);
     }
 
     public function tripMemberships()
     {
-        return $this->hasMany(\Modules\Trip\Models\TripMember::class);
+        return $this->hasMany(TripMember::class);
     }
 }

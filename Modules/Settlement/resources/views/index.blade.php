@@ -1,7 +1,7 @@
 <x-app-layout title="Settlements">
     <x-ui.page-header title="Settlements" description="What you owe and what you are owed, across every trip." />
 
-    <div class="card mb-5">@include('settlement::partials.position', ['detailed' => true])</div>
+    <div class="mb-5">@include('settlement::partials.position')</div>
 
     @foreach($outdated as $trip)
         <x-ui.alert tone="warning" class="mb-5" :title="'The payment plan for '.$trip->name.' is out of date'">

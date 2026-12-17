@@ -7,21 +7,24 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Modules\Core\Mail\TripInviteMail;
 use Modules\Core\Services\AuditLogService;
+use Modules\Member\Http\Requests\PeoplePickRequest;
+use Modules\Member\Models\Person;
+use Modules\Member\Services\PeopleDirectory;
+use Modules\Member\Services\TripInviter;
 use Modules\Trip\Models\CarGroup;
 use Modules\Trip\Models\Trip;
 use Modules\Trip\Models\TripMember;
 
 class MemberController extends Controller
 {
-    private const INVITE_DAYS = 7;
-
-    public function __construct(private AuditLogService $auditLog) {}
+    public function __construct(
+        private AuditLogService $auditLog,
+        private PeopleDirectory $directory,
+        private TripInviter $inviter,
+    ) {}
 
     public function store(Request $request, Trip $trip)
     {
@@ -45,24 +48,42 @@ class MemberController extends Controller
             );
         }
 
-        // Without an email the person is an offline participant and takes part
-        // right away. With one they have to accept the invite first.
-        $member = $trip->members()->create([
-            ...$validated,
-            'user_id' => $email ? User::where('email', $email)->value('id') : null,
-            'role' => 'member',
-            'invite_status' => $email ? 'pending' : 'accepted',
-            'is_active' => ! $email,
-            'joined_at' => $email ? null : now(),
-        ]);
+        // Someone the organiser already travels with keeps their one person record
+        $person = $email
+            ? Person::visibleTo($request->user())->whereNotNull('user_id')->where('email', $email)->first()
+            : null;
 
+        $person ??= $this->directory->findOrAdd($trip->user_id, [
+            'name' => $validated['guest_name'],
+            'email' => $email,
+            'phone' => $validated['guest_phone'] ?? null,
+            'upi_id' => $validated['upi_id'] ?? null,
+        ], $trip);
+
+        $member = $this->inviter->add($trip, $person, $request->user());
         $trip->refreshTotals();
 
-        $this->auditLog->log($trip->id, $request->user()->id, $email ? 'member_invited' : 'member_added', null, ['name' => $member->display_name]);
-
-        return $email
-            ? $this->sendInvite($trip, $member)
+        return $member->invite_status === 'pending'
+            ? $this->toMembers($trip)->with('success_otp', $this->inviter->invite($trip, $member))
             : $this->toMembers($trip)->with('success', "{$member->display_name} added to the trip.");
+    }
+
+    /** Add several people from the list at once, plus any new names. */
+    public function attach(PeoplePickRequest $request, Trip $trip)
+    {
+        $members = DB::transaction(fn () => $request->addTo($trip, $this->inviter));
+
+        if ($request->boolean('invite')) {
+            $invited = $members->where('invite_status', 'pending')->each(fn (TripMember $member) => $this->inviter->invite($trip, $member));
+        }
+
+        $names = $members->map->display_name;
+
+        return $this->toMembers($trip)->with('success', match (true) {
+            $names->isEmpty() => 'Everyone you picked is already on this trip.',
+            $names->count() === 1 => "{$names->first()} added to the trip.",
+            default => "{$names->count()} people added to the trip.",
+        }.(isset($invited) && $invited->isNotEmpty() ? ' Invites are on their way.' : ''));
     }
 
     public function update(Request $request, Trip $trip, TripMember $member)
@@ -76,7 +97,17 @@ class MemberController extends Controller
             'upi_id' => ['nullable', 'string', 'max:100', 'regex:/^[\w.\-]+@[\w.\-]+$/'],
         ], $this->memberMessages(), ['guest_name' => 'name']);
 
-        $member->update($validated);
+        if ($member->user_id || ! $member->person) {
+            // Only for this trip: the account holder looks after their own details
+            $member->update($validated);
+        } else {
+            $member->person->update([
+                'name' => $validated['guest_name'],
+                'phone' => $validated['guest_phone'] ?? null,
+                'upi_id' => $validated['upi_id'] ?? null,
+            ]);
+            $member->refresh();
+        }
 
         return $this->toMembers($trip)->with('success', "{$member->display_name} updated.");
     }
@@ -139,7 +170,7 @@ class MemberController extends Controller
             return $this->toMembers($trip)->with('error', "Add an email address for {$member->display_name} first.");
         }
 
-        return $this->sendInvite($trip, $member);
+        return $this->toMembers($trip)->with('success_otp', $this->inviter->invite($trip, $member));
     }
 
     /** Add an email to an offline participant, or correct one that has not been accepted yet. */
@@ -173,7 +204,11 @@ class MemberController extends Controller
             'invite_accepted_at' => null,
         ]);
 
-        return $this->sendInvite($trip, $member->unsetRelation('user'));
+        if ($member->person && ! $member->person->hasAccount()) {
+            $member->person->update(['email' => $validated['invite_email']]);
+        }
+
+        return $this->toMembers($trip)->with('success_otp', $this->inviter->invite($trip, $member->unsetRelation('user')));
     }
 
     /** Invalidate the shareable join link and issue a new one. */
@@ -224,37 +259,6 @@ class MemberController extends Controller
         $this->auditLog->log($trip->id, $request->user()->id, 'car_group_removed', ['name' => $carGroup->name], null);
 
         return $this->toMembers($trip)->with('success', "Car group “{$carGroup->name}” removed. Expenses split with it keep their shares.");
-    }
-
-    private function sendInvite(Trip $trip, TripMember $member): RedirectResponse
-    {
-        $email = $member->invite_email ?? $member->user->email;
-        $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-
-        $member->update([
-            'invite_email' => $email,
-            'invite_otp' => $otp,
-            'invite_status' => 'pending',
-            'invite_token_expires_at' => now()->addDays(self::INVITE_DAYS),
-        ]);
-
-        $sent = true;
-
-        try {
-            Mail::to($email)->send(new TripInviteMail($trip, $member, URL::signedRoute('trips.otp.show', $trip), $otp));
-            $member->update(['invite_sent_at' => now()]);
-        } catch (\Throwable $e) {
-            report($e);
-            $sent = false;
-        }
-
-        // The organiser also gets the code, so it can be passed on in person
-        return $this->toMembers($trip)->with('success_otp', [
-            'sent' => $sent,
-            'name' => $member->display_name,
-            'email' => $email,
-            'otp' => $otp,
-        ]);
     }
 
     private function emailTaken(Trip $trip, string $email, ?TripMember $except = null): bool

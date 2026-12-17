@@ -24,7 +24,7 @@
             <tr class="row-hover cursor-pointer" @click="if (! $event.target.closest('a, button, form, dialog')) open = ! open">
                 <td class="max-w-0 w-full sm:min-w-[220px]">
                     <div class="flex items-center gap-3">
-                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-slate-100 text-slate-500" title="{{ $expense->category?->name ?? 'No category' }}"><x-ui.icon :name="$expense->category?->icon_name ?? 'tag'" :size="17" /></span>
+                        <span class="tile h-10 w-10" title="{{ $expense->category?->name ?? 'No category' }}"><x-ui.icon :name="$expense->category?->icon_name ?? 'tag'" :size="17" /></span>
                         <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <button type="button" class="max-w-full truncate rounded text-left font-medium text-slate-900" @click="open = ! open" :aria-expanded="open" title="Show details">{{ $expense->title }}</button>
@@ -65,9 +65,9 @@
                     </div>
                 </td>
             </tr>
-            <tr x-show="open" x-cloak>
-                <td colspan="5" class="!h-auto !px-5 !pb-5 !pt-1">
-                    <div class="grid grid-cols-1 gap-x-10 gap-y-4 rounded-card bg-slate-50 p-4 sm:ml-12 sm:grid-cols-2">
+            <tr>
+                <td colspan="5" class="!h-auto !border-b-0 !p-0"><div class="fold" :class="open && 'is-open'"><div>
+                    <div class="mx-5 mb-5 mt-1 grid grid-cols-1 gap-x-10 gap-y-4 rounded-card bg-slate-50 p-4 sm:ml-12 sm:grid-cols-2">
                         <div>
                             <p class="mb-2 text-[13px] font-medium text-slate-500">
                                 {{ $expense->isPersonal() ? 'Not shared' : 'Split · '.$expense->split_label }}@if($expense->carGroup), {{ $expense->carGroup->name }}@endif
@@ -95,7 +95,7 @@
                             @endforeach
                         </dl>
                     </div>
-                </td>
+                </div></div></td>
             </tr>
         </tbody>
     @endforeach

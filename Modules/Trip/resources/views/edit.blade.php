@@ -4,7 +4,7 @@
         <form method="POST" action="{{ route('trips.update', $trip) }}" class="card">
             @csrf @method('PUT')
             @include('trip::partials.form')
-            <div class="flex justify-end gap-2 border-t border-line-soft px-5 py-4 sm:px-6">
+            <div class="flex justify-end gap-2 px-6 pb-7 sm:px-8">
                 <a href="{{ route('trips.show', $trip) }}" class="btn btn-secondary">Cancel</a>
                 <button type="submit" class="btn btn-primary">Save changes</button>
             </div>

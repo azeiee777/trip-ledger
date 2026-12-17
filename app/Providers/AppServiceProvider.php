@@ -3,15 +3,20 @@
 namespace App\Providers;
 
 use App\View\Composers\NavigationComposer;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Modules\Core\Support\Money;
 use Modules\Expense\Models\Expense;
 use Modules\Expense\Policies\ExpensePolicy;
+use Modules\Member\Models\Person;
+use Modules\Member\Policies\PersonPolicy;
+use Modules\Member\Services\PeopleDirectory;
 use Modules\Settlement\Models\Settlement;
 use Modules\Settlement\Policies\SettlementPolicy;
 use Modules\Trip\Models\Trip;
@@ -33,6 +38,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Trip::class, TripPolicy::class);
         Gate::policy(Expense::class, ExpensePolicy::class);
         Gate::policy(Settlement::class, SettlementPolicy::class);
+        Gate::policy(Person::class, PersonPolicy::class);
+
+        // Only a confirmed address proves that earlier invites were meant for this account
+        Event::listen(Verified::class, fn (Verified $event) => app(PeopleDirectory::class)->claimInvites($event->user));
 
         Paginator::defaultView('components.ui.pagination');
         View::composer('layouts.app', NavigationComposer::class);

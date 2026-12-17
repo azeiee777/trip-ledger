@@ -47,7 +47,7 @@ $config = [
                     <ol class="divide-y divide-line-soft md:border-l md:border-line-soft">
                         @foreach($items as $stop)
                             <li class="flex items-start gap-3 px-5 py-4">
-                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-slate-100 text-slate-500" title="{{ $stop->type_label }}"><x-ui.icon :name="$stop->type_icon" :size="17" /></span>
+                                <span class="tile h-10 w-10" title="{{ $stop->type_label }}"><x-ui.icon :name="$stop->type_icon" :size="17" /></span>
                                 <div class="min-w-0 flex-1">
                                     <p class="flex flex-wrap items-baseline gap-x-3">
                                         <span class="font-medium text-slate-900 [overflow-wrap:anywhere]">{{ $stop->name }}</span>
@@ -126,7 +126,7 @@ $config = [
                     </div>
                     <x-ui.field name="notes" id="stop-notes" label="Notes" bag="stop" optional><textarea id="stop-notes" name="notes" x-model="form.notes" class="textarea" rows="3" maxlength="1000"></textarea></x-ui.field>
                 </div>
-                <div class="flex justify-end gap-2 border-t border-line-soft px-5 py-4">
+                <div class="flex justify-end gap-2 px-6 pb-6">
                     <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>
                     <button type="submit" class="btn btn-primary"><span x-text="editing ? 'Save changes' : 'Add stop'"></span></button>
                 </div>

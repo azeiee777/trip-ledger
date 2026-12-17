@@ -3,8 +3,18 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Member\Http\Controllers\InvitationController;
 use Modules\Member\Http\Controllers\MemberController;
+use Modules\Member\Http\Controllers\PeopleController;
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/people', [PeopleController::class, 'index'])->name('people.index');
+    Route::post('/people', [PeopleController::class, 'store'])->name('people.store');
+    Route::get('/people/{person}', [PeopleController::class, 'show'])->name('people.show');
+    Route::put('/people/{person}', [PeopleController::class, 'update'])->name('people.update');
+    Route::delete('/people/{person}', [PeopleController::class, 'destroy'])->name('people.destroy');
+    Route::post('/people/{person}/merge', [PeopleController::class, 'merge'])->name('people.merge');
+    Route::post('/people/{person}/settle', [PeopleController::class, 'settle'])->name('people.settle');
+
+    Route::post('/trips/{trip}/people', [MemberController::class, 'attach'])->middleware('throttle:20,1')->name('trips.people.attach');
     Route::post('/trips/{trip}/members', [MemberController::class, 'store'])->middleware('throttle:30,1')->name('trips.members.store');
     Route::put('/trips/{trip}/members/{member}', [MemberController::class, 'update'])->name('trips.members.update');
     Route::patch('/trips/{trip}/members/{member}/toggle', [MemberController::class, 'toggle'])->name('trips.members.toggle');

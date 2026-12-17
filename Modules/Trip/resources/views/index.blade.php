@@ -44,38 +44,33 @@
                 </x-ui.empty>
             </div>
         @else
-            <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                 @foreach($trips as $trip)
                     @php $net = $balances[$trip->id] ?? 0; @endphp
-                    <li>
-                        <a href="{{ route('trips.show', $trip) }}" class="card group flex h-full flex-col p-5 transition-colors hover:border-slate-300">
-                            <span class="flex items-start justify-between gap-3">
-                                <span class="flex min-w-0 items-center gap-3">
-                                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-slate-100 text-slate-500" title="{{ $trip->type_label }}"><x-ui.icon :name="$trip->type_icon" /></span>
+                    <li class="rise" style="--i:{{ min($loop->index, 9) }}">
+                        <a href="{{ route('trips.show', $trip) }}" class="card card-link group flex h-full flex-col p-2">
+                            <x-trip.cover :trip="$trip" class="h-40 rounded-[13px]">
+                                <span class="absolute right-2.5 top-2.5"><x-ui.badge :tone="Trip::STATUSES[$trip->status]['tone']" :dot="$trip->status === 'ongoing'" class="!bg-white/90 backdrop-blur">{{ Trip::STATUSES[$trip->status]['label'] }}</x-ui.badge></span>
+                            </x-trip.cover>
+                            <span class="flex flex-1 flex-col px-3.5 pb-3 pt-4">
+                                <span class="flex items-start justify-between gap-3">
                                     <span class="min-w-0">
-                                        <span class="block truncate text-[15px] font-semibold text-slate-900 group-hover:text-navy-700">{{ $trip->name }}</span>
-                                        <span class="block truncate text-[13px] text-slate-500">{{ $trip->destination ?: $trip->type_label }}</span>
+                                        <span class="block truncate font-display text-[19px] font-semibold leading-6 text-slate-900">{{ $trip->name }}</span>
+                                        <span class="mt-0.5 block truncate text-[13px] text-slate-500">{{ collect([$trip->destination, $trip->date_range])->filter()->implode(' · ') ?: $trip->type_label }}</span>
+                                    </span>
+                                    <x-ui.avatar-stack :names="$trip->activeMembers->map->display_name" :max="3" :size="28" class="mt-0.5 shrink-0" />
+                                </span>
+                                <span class="mt-auto flex items-end justify-between gap-3 pt-5">
+                                    <span><span class="block text-[13px] text-slate-500">Spent together</span><x-ui.money :value="$trip->total_spend" class="figure text-xl" /></span>
+                                    <span class="text-right">
+                                        @if($net != 0)
+                                            <span class="block text-[13px] text-slate-500">{{ $net > 0 ? 'You get back' : 'You owe' }}</span>
+                                            <x-ui.money :value="abs($net)" :class="'font-medium '.($net > 0 ? 'text-success-600' : 'text-danger-600')" />
+                                        @elseif($trip->total_spend > 0)
+                                            <span class="inline-flex items-center gap-1 text-[13px] text-slate-500"><x-ui.icon name="circle-check" :size="15" class="text-success-500" />You’re settled</span>
+                                        @endif
                                     </span>
                                 </span>
-                                <x-ui.badge :tone="Trip::STATUSES[$trip->status]['tone']" :dot="$trip->status === 'ongoing'">{{ Trip::STATUSES[$trip->status]['label'] }}</x-ui.badge>
-                            </span>
-                            <span class="mt-5 flex items-end justify-between gap-3">
-                                <span>
-                                    <span class="block text-[13px] text-slate-500">Group spend</span>
-                                    <x-ui.money :value="$trip->total_spend" class="text-xl font-semibold tracking-tight text-slate-900" />
-                                </span>
-                                <span class="text-right">
-                                    @if($net != 0)
-                                        <span class="block text-[13px] text-slate-500">{{ $net > 0 ? 'You get back' : 'You owe' }}</span>
-                                        <x-ui.money :value="abs($net)" @class(['font-medium', 'text-success-600' => $net > 0, 'text-danger-600' => $net < 0]) />
-                                    @elseif($trip->total_spend > 0)
-                                        <span class="inline-flex items-center gap-1 text-[13px] text-slate-500"><x-ui.icon name="check" :size="14" />You’re settled</span>
-                                    @endif
-                                </span>
-                            </span>
-                            <span class="mt-auto flex items-center justify-between gap-3 pt-5">
-                                <span class="flex items-center gap-1.5 text-[13px] text-slate-500"><x-ui.icon name="calendar" :size="14" class="text-slate-400" />{{ $trip->date_range ?? 'No dates yet' }}</span>
-                                <x-ui.avatar-stack :names="$trip->activeMembers->map->display_name" />
                             </span>
                         </a>
                     </li>

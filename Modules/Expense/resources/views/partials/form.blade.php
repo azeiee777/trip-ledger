@@ -31,7 +31,7 @@ $payerId = $expense?->paid_by_member_id ?? $members->firstWhere('user_id', auth(
             @foreach(Expense::SPLIT_TYPES as $key => $option)
                 <label class="relative cursor-pointer">
                     <input type="radio" name="split_type" value="{{ $key }}" class="peer sr-only" x-model="type">
-                    <span class="flex h-10 items-center justify-center rounded-control border border-line-strong px-1 text-[13px] font-medium text-slate-600 transition-colors hover:border-slate-400 peer-checked:border-navy-800 peer-checked:bg-navy-50 peer-checked:text-navy-800 peer-focus-visible:ring-[3px] peer-focus-visible:ring-accent-600/30">{{ $option['label'] }}</span>
+                    <span class="choice h-11 justify-center px-1 text-[13px]">{{ $option['label'] }}</span>
                 </label>
             @endforeach
         </div>
@@ -62,7 +62,7 @@ $payerId = $expense?->paid_by_member_id ?? $members->firstWhere('user_id', auth(
     </div>
 
     {{-- Who owes what: one list for every split type --}}
-    <div x-show="type !== 'personal' && ! (type === 'per_car' && ! carGroup)" x-cloak class="overflow-hidden rounded-card border border-line">
+    <div x-show="type !== 'personal' && ! (type === 'per_car' && ! carGroup)" x-cloak class="overflow-hidden rounded-[16px] border border-line">
         <div class="flex min-h-10 items-center justify-between gap-3 border-b border-line-soft bg-slate-50/70 px-4 py-1.5">
             <span class="text-[13px] font-medium text-slate-500" x-text="type === 'equal' ? 'Who shares it?' : 'Each person owes'"></span>
             <button type="button" class="link text-[13px]" x-show="type === 'equal' && people.length > 1" @click="toggleAll()" x-text="allIncluded ? 'Clear all' : 'Select all'"></button>

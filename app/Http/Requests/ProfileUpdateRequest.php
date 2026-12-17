@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\Member\Models\Person;
 
 class ProfileUpdateRequest extends FormRequest
 {
@@ -28,6 +29,9 @@ class ProfileUpdateRequest extends FormRequest
             ],
             'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+()\-\s]+$/'],
             'upi_id' => ['nullable', 'string', 'max:100', 'regex:/^[\w.\-]+@[\w.\-]+$/'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'food_preference' => ['nullable', Rule::in(array_keys(Person::FOOD))],
+            'emergency_contact' => ['nullable', 'string', 'max:255'],
         ];
     }
 

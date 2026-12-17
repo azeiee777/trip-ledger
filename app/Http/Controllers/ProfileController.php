@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Modules\Member\Services\PeopleDirectory;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class ProfileController extends Controller
@@ -17,10 +18,11 @@ class ProfileController extends Controller
     /**
      * Display the user's profile form.
      */
-    public function edit(Request $request): View
+    public function edit(Request $request, PeopleDirectory $directory): View
     {
         return view('profile.edit', [
             'user' => $request->user(),
+            'person' => $directory->forUser($request->user()),
             'ownedTrips' => $request->user()->trips()->count(),
         ]);
     }
@@ -28,9 +30,10 @@ class ProfileController extends Controller
     /**
      * Update the user's profile information.
      */
-    public function update(ProfileUpdateRequest $request): RedirectResponse
+    public function update(ProfileUpdateRequest $request, PeopleDirectory $directory): RedirectResponse
     {
-        $user = $request->user()->fill($request->validated());
+        $travel = $request->safe()->only(['city', 'food_preference', 'emergency_contact']);
+        $user = $request->user()->fill($request->safe()->except(array_keys($travel)));
         $emailChanged = $user->isDirty('email');
 
         if ($emailChanged) {
@@ -38,6 +41,7 @@ class ProfileController extends Controller
         }
 
         $user->save();
+        $directory->forUser($user)->update($travel);
 
         if ($emailChanged) {
             try {
@@ -71,6 +75,12 @@ class ProfileController extends Controller
             // also frees the email address for signing up again.
             $user->tripMemberships()->update(['guest_name' => $user->name]);
             $user->tripMemberships()->update(['invite_email' => null, 'invite_otp' => null]);
+
+            // The person stays on those trips as somebody without an account
+            $user->person?->fill([
+                'user_id' => null, 'email' => null, 'phone' => null, 'upi_id' => null,
+                'city' => null, 'food_preference' => null, 'emergency_contact' => null,
+            ])->save();
 
             $user->forceFill([
                 'name' => 'Deleted user',

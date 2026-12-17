@@ -126,7 +126,8 @@ jobs:
           key: ${{ secrets.HOSTINGER_SSH_KEY }}
           passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
           port: 65002
-          script: bash "${{ env.APP_DIR }}/deploy/post-deploy.sh" "${{ env.APP_DIR }}" "${{ env.PUBLIC_DIR }}"
+          envs: APP_DIR,PUBLIC_DIR
+          script: bash "$APP_DIR/deploy/post-deploy.sh" "$APP_DIR" "$PUBLIC_DIR"
 
       # Also runs when a step above failed, so a bad deploy never leaves the
       # site stuck on the maintenance page.

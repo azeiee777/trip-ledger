@@ -4,6 +4,44 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Anek Latin by Ek Type (OFL), cut down to Latin text, one width and the weights
+   headings use. The rupee sign lives in its own tiny file. */
+@font-face {
+    font-family: 'Anek';
+    src: url('../fonts/anek-latin.woff2') format('woff2');
+    font-weight: 400 700;
+    font-display: swap;
+    unicode-range: U+0020-007E, U+00A0-00FF, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+2192, U+2212;
+}
+@font-face {
+    font-family: 'Anek';
+    src: url('../fonts/anek-rupee.woff2') format('woff2');
+    font-weight: 400 700;
+    font-display: swap;
+    unicode-range: U+20B9;
+}
+
+/* ══ Moving between pages ═══════════════════════════════════════════════════
+   Browsers that support it animate from one page to the next by themselves.
+   Elements with the same view-transition-name on both pages travel: a trip's
+   cover, a person's avatar, the highlight in the menu. Others just navigate. */
+@view-transition { navigation: auto; }
+
+::view-transition-group(*) { animation-duration: 0.42s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+::view-transition-old(page) { animation: fade-out 0.14s ease-in both; }
+::view-transition-new(page) { animation: page-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Inside the app only the page itself changes; the frame around it stays put */
+html:has(body.app)::view-transition-old(root) { display: none; }
+html:has(body.app)::view-transition-new(root) { animation: none; }
+body.app main { view-transition-name: page; }
+.sidebar { view-transition-name: sidebar; }
+::view-transition-old(sidebar) { display: none; }
+::view-transition-new(sidebar) { animation: none; }
+
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+
 @layer base {
     html {
         -webkit-text-size-adjust: 100%;
@@ -11,16 +49,14 @@
     }
 
     /* Opening a dialog hides the scrollbar; keep its space so the page does not shift */
-    html:has(.app-shell) { scrollbar-gutter: stable; }
+    html:has(body.app) { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #4250A4 transparent; }
+    @media (min-width: 1024px) { html:has(body.app) { @apply bg-navy-900; } }
 
-    body {
-        @apply bg-canvas font-sans text-sm text-slate-700 antialiased;
-        font-feature-settings: 'ss01' 0;
-    }
+    body { @apply bg-canvas font-sans text-sm text-slate-600 antialiased; }
 
     h1, h2, h3 {
-        @apply text-slate-900;
-        letter-spacing: -0.012em;
+        @apply font-display font-semibold text-slate-900;
+        letter-spacing: -0.005em;
         text-wrap: balance;
     }
 
@@ -31,61 +67,98 @@
         outline-style: solid;
     }
 
-    ::selection { @apply bg-accent-100; }
+    ::selection { @apply bg-accent-200 text-navy-900; }
 }
 
 @layer components {
+    /* ── The frame ───────────────────────────────────────────────
+       On large screens the page is a light sheet set into a navy frame. The
+       document itself scrolls, so the back button returns to the right spot; the
+       frame is a fixed outline drawn above it. */
+    @media (min-width: 1024px) {
+        body.app { @apply bg-canvas; }
+        .app-frame {
+            @apply pointer-events-none fixed rounded-sheet;
+            z-index: 25;
+            inset: 10px 10px 10px 252px;
+            box-shadow: 0 0 0 100vmax theme('colors.navy.900');
+            transition: inset 0.45s theme('transitionTimingFunction.glide');
+        }
+        .app-shell { padding-left: 252px; transition: padding 0.45s theme('transitionTimingFunction.glide'); }
+        .app-top { top: 10px; }
+    }
+
+    .contours {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600' fill='none' stroke='%23fff' stroke-width='1.2'%3E%3Cpath d='M-20 120C90 60 160 170 280 130S470 20 620 90M-20 160c120-50 190 55 310 18S490 70 620 132M-20 204c130-40 210 48 330 12S500 124 620 176M-20 252c140-30 220 40 340 8s170-76 300-34M-20 304c150-20 230 34 350 6s170-66 290-28M-20 360c160-10 240 30 360 6s170-58 280-24M-20 420c170 2 250 26 370 6s170-48 270-20M-20 484c180 12 260 22 380 6s170-38 260-16M-20 552c190 20 270 18 390 6s160-28 250-12M-20 80C70 20 140 110 250 80S440-30 620 46'/%3E%3C/svg%3E");
+        background-size: 900px;
+    }
+
     /* ── Buttons ─────────────────────────────────────────────── */
     .btn {
-        @apply relative inline-flex h-9 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-control border border-transparent px-3.5 text-sm font-medium transition-colors duration-100;
+        @apply relative inline-flex h-10 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-control border border-transparent px-4 text-sm font-medium;
+        transition: background-color 0.16s, border-color 0.16s, color 0.16s, box-shadow 0.25s, transform 0.25s theme('transitionTimingFunction.glide');
     }
-    .btn:disabled, .btn[aria-disabled='true'] { @apply pointer-events-none opacity-60; }
-    .btn-primary { @apply bg-navy-800 text-white hover:bg-navy-700 active:bg-navy-900; }
-    .btn-secondary { @apply border-line-strong bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50 active:bg-slate-100; }
-    .btn-ghost { @apply text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 active:bg-slate-900/10; }
+    .btn:active { transform: scale(0.965); transition-duration: 0.16s, 0.16s, 0.16s, 0.1s, 0.08s; }
+    .btn:disabled, .btn[aria-disabled='true'] { @apply pointer-events-none opacity-55; }
+    .btn-primary { @apply bg-accent-600 text-white; box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 8px 18px -10px rgb(51 83 244 / 0.8); }
+    .btn-primary:hover { @apply bg-accent-700; box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 12px 24px -10px rgb(51 83 244 / 0.95); }
+    .btn-secondary { @apply border-line bg-white text-slate-800 shadow-[0_1px_2px_rgb(14_22_56/0.05)] hover:border-slate-300 hover:bg-slate-50; }
+    .btn-ghost { @apply text-slate-600 hover:bg-navy-900/5 hover:text-slate-900; }
     .btn-danger { @apply bg-danger-600 text-white hover:bg-danger-700; }
     .btn-danger-soft { @apply border-danger-200 bg-white text-danger-600 hover:bg-danger-50; }
-    .btn-sm { @apply h-8 gap-1.5 px-2.5 text-[13px]; }
-    .btn-lg { @apply h-11 px-5 text-[15px]; }
-    .btn-icon { @apply w-9 px-0; }
-    .btn-icon.btn-sm { @apply w-8; }
+    .btn-on-navy { @apply bg-white text-navy-900 hover:bg-navy-50; }
+    .btn-glass { @apply border-white/25 bg-white/15 text-white backdrop-blur-md hover:bg-white/25; }
+    .btn-sm { @apply h-[34px] gap-1.5 rounded-[10px] px-3 text-[13px]; }
+    .btn-lg { @apply h-12 px-6 text-[15px]; }
+    .btn-icon { @apply w-10 px-0; }
+    .btn-icon.btn-sm { @apply w-[34px]; }
 
-    /* A submitted form swaps its button label for a spinner (see app.js) */
+    /* A submitted form swaps its button label for a spinner (see ui.js) */
     .btn.is-loading > * { @apply invisible; }
     .btn.is-loading { @apply text-transparent; }
     .btn.is-loading::after {
         @apply absolute h-4 w-4 animate-spin rounded-full border-2 border-white/40 content-[''];
         border-top-color: #fff;
     }
-    .btn-secondary.is-loading::after, .btn-ghost.is-loading::after, .btn-danger-soft.is-loading::after {
+    .btn-secondary.is-loading::after, .btn-ghost.is-loading::after, .btn-danger-soft.is-loading::after, .btn-on-navy.is-loading::after {
         @apply border-slate-300; border-top-color: theme('colors.slate.600');
     }
 
     /* ── Surfaces ────────────────────────────────────────────── */
-    .card { @apply rounded-card border border-line bg-white shadow-card; }
-    .card-head { @apply flex min-h-[52px] flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line-soft px-5 py-3; }
-    .card-title { @apply text-[15px] font-semibold text-slate-900; }
+    .card { @apply rounded-card bg-white shadow-card; }
+    .card-link { transition: box-shadow 0.35s, transform 0.45s theme('transitionTimingFunction.glide'); }
+    .card-link:hover { @apply shadow-lift; transform: translateY(-3px); }
+    .card-head { @apply flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pb-2 pt-4 sm:px-6; }
+    .card-title { @apply font-display text-[17px] font-semibold text-slate-900; }
     .card-note { @apply text-[13px] text-slate-500; }
+    .panel { @apply relative overflow-hidden rounded-[24px] bg-navy-900 text-navy-200; }
+    .tile { @apply flex shrink-0 items-center justify-center rounded-[12px] bg-slate-100 text-slate-500; transition: background-color 0.2s, color 0.2s; }
+    :is(a, tr, li):hover > .tile, .row-hover:hover .tile, a:hover .tile { @apply bg-accent-50 text-accent-600; }
 
-    .link { @apply rounded-sm font-medium text-accent-600 underline-offset-2 hover:text-accent-700 hover:underline; }
+    .link { @apply rounded-sm font-medium text-accent-600 underline-offset-[3px] hover:text-accent-700 hover:underline; }
 
     /* ── Form controls ───────────────────────────────────────── */
     .input, .select, .textarea {
-        @apply block w-full rounded-control border border-line-strong bg-white px-3 text-sm text-slate-900 transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-accent-600 focus:outline-none focus:ring-[3px] focus:ring-accent-600/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500;
+        @apply block w-full rounded-control border border-line-strong bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus:border-accent-600 focus:outline-none focus:ring-4 focus:ring-accent-600/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500;
+        transition: border-color 0.16s, box-shadow 0.22s;
     }
-    .input, .select { @apply h-10 py-0; }
+    .input, .select { @apply h-11 py-0; }
     .textarea { @apply min-h-[84px] py-2.5 leading-relaxed; }
     .select {
         @apply appearance-none bg-no-repeat pr-9;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-        background-position: right 0.65rem center;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23656e8c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-position: right 0.7rem center;
     }
-    .input-sm, .select-sm { @apply h-9 text-[13px]; }
+    .input-sm, .select-sm { @apply h-[38px] text-[13px]; }
     .is-invalid { @apply border-danger-500 hover:border-danger-600 focus:border-danger-600 focus:ring-danger-600/15; }
-    .checkbox { @apply form-checkbox h-4 w-4 cursor-pointer rounded border-line-strong text-navy-800 focus:ring-2 focus:ring-accent-600/30 focus:ring-offset-0; }
+    .checkbox { @apply form-checkbox h-[18px] w-[18px] cursor-pointer rounded-md border-line-strong text-accent-600 focus:ring-2 focus:ring-accent-600/30 focus:ring-offset-0; transition: background-color 0.15s, border-color 0.15s, transform 0.25s theme('transitionTimingFunction.glide'); }
+    .checkbox:active { transform: scale(0.85); }
+    .choice { @apply flex items-center gap-2.5 rounded-control border border-line-strong bg-white font-medium text-slate-600 hover:border-slate-400; transition: all 0.2s theme('transitionTimingFunction.glide'); }
+    .peer:checked ~ .choice { @apply border-accent-600 bg-accent-50 text-accent-700 shadow-[inset_0_0_0_1px_theme(colors.accent.600)]; }
+    .peer:focus-visible ~ .choice { @apply ring-4 ring-accent-600/25; }
     .label { @apply mb-1.5 block text-[13px] font-medium text-slate-700; }
     .hint { @apply mt-1.5 text-[13px] text-slate-500; }
-    .error { @apply mt-1.5 text-[13px] text-danger-600; }
+    .error { @apply mt-1.5 text-[13px] text-danger-600; animation: nudge 0.35s theme('transitionTimingFunction.glide'); }
 
     /* Number inputs on money fields: the arrows only get in the way */
     .no-spin { -moz-appearance: textfield; appearance: textfield; }
@@ -93,15 +166,14 @@
 
     /* ── Tables ──────────────────────────────────────────────── */
     .table { @apply w-full border-collapse text-sm; }
-    .table th { @apply h-10 whitespace-nowrap border-b border-line bg-slate-50/70 px-4 text-left text-[13px] font-medium text-slate-500; }
-    .table td { @apply h-[52px] border-b border-line-soft px-4 py-2 align-middle text-slate-600; }
-    .table th:first-child, .table td:first-child { @apply pl-5; }
-    .table th:last-child, .table td:last-child { @apply pr-5; }
+    .table th { @apply h-10 whitespace-nowrap border-b border-line-soft px-4 text-left text-[13px] font-medium text-slate-500; }
+    .table td { @apply h-[58px] border-b border-line-soft px-4 py-2 align-middle text-slate-600; transition: background-color 0.18s; }
+    .table th:first-child, .table td:first-child { @apply pl-5 sm:pl-6; }
+    .table th:last-child, .table td:last-child { @apply pr-5 sm:pr-6; }
     .table tbody tr:last-child td { @apply border-b-0; }
-    .table tbody tr.row-hover:hover { @apply bg-slate-50/70; }
-    .table tfoot td { @apply h-12 border-b-0 border-t border-line bg-slate-50/70 font-medium text-slate-900; }
+    .table tbody tr.row-hover:hover > td { @apply bg-slate-50; }
+    .table tfoot td { @apply h-[52px] border-b-0 border-t border-line font-medium text-slate-900; }
     .table .num { @apply text-right; }
-
     @media (max-width: 639px) {
         .table th, .table td { @apply px-2; }
         .table th:first-child, .table td:first-child { @apply pl-4; }
@@ -109,98 +181,155 @@
     }
 
     .num, .tnum { font-variant-numeric: tabular-nums; }
+    .figure { @apply font-display font-semibold text-slate-900; letter-spacing: -0.015em; }
 
     /* ── Badges ──────────────────────────────────────────────── */
-    .badge { @apply inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-medium; }
+    .badge { @apply inline-flex h-[24px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium; }
     .badge-neutral { @apply bg-slate-100 text-slate-600; }
     .badge-info { @apply bg-accent-50 text-accent-700; }
     .badge-success { @apply bg-success-50 text-success-700; }
     .badge-warning { @apply bg-warning-50 text-warning-700; }
     .badge-danger { @apply bg-danger-50 text-danger-700; }
+    .live-dot { @apply relative h-1.5 w-1.5 rounded-full bg-current; }
+    .live-dot::after { @apply absolute inset-0 rounded-full bg-current content-['']; animation: ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite; }
 
-    /* ── Tabs ────────────────────────────────────────────────── */
-    .tabs { @apply relative flex gap-1 overflow-x-auto border-b border-line; scrollbar-width: none; }
-    .tabs::-webkit-scrollbar { display: none; }
-    .tab { @apply relative flex h-11 shrink-0 items-center gap-2 px-3 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900; }
-    .tab[aria-current] { @apply text-slate-900; }
-    .tab[aria-current]::after { @apply absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-navy-800 content-['']; }
+    /* ── Tabs and segments: the highlight slides between them ── */
+    .tabs { @apply relative flex gap-1 overflow-x-auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar, .segmented::-webkit-scrollbar { display: none; }
+    .tab { @apply relative flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium text-slate-500 hover:text-slate-900; transition: color 0.2s; }
+    .tab[aria-current] { @apply text-white; }
+    .tab[aria-current]::before { @apply absolute inset-0 -z-10 rounded-full bg-navy-900 content-['']; view-transition-name: tab-pill; }
+    .tabs { isolation: isolate; }
 
-    .segmented { @apply relative inline-flex max-w-full overflow-x-auto rounded-control border border-line bg-white p-0.5; scrollbar-width: none; }
-    .segmented::-webkit-scrollbar { display: none; }
-    .segment { @apply inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-[13px] font-medium text-slate-500 transition-colors hover:text-slate-900; }
-    .segment[aria-current], .segment[aria-pressed='true'] { @apply bg-navy-50 text-navy-800; }
+    .segmented { @apply relative inline-flex max-w-full overflow-x-auto rounded-[13px] bg-navy-900/5 p-1; scrollbar-width: none; }
+    .segment { @apply relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[9px] px-3 text-[13px] font-medium text-slate-500 hover:text-slate-900; transition: color 0.2s, background-color 0.25s, box-shadow 0.25s; }
+    .segment[aria-current], .segment[aria-pressed='true'] { @apply bg-white text-slate-900 shadow-[0_1px_3px_rgb(14_22_56/0.12)]; }
 
     /* ── Menus ───────────────────────────────────────────────── */
-    .menu { @apply absolute z-40 min-w-[200px] rounded-card border border-line bg-white p-1 shadow-pop; }
-    .menu-item { @apply flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none; }
+    .menu { @apply absolute z-40 min-w-[210px] rounded-[16px] border border-line-soft bg-white p-1.5 shadow-pop; transform-origin: top right; }
+    .menu-enter { transition: opacity 0.16s, transform 0.28s theme('transitionTimingFunction.glide'); }
+    .menu-from { opacity: 0; transform: scale(0.94) translateY(-6px); }
+    .menu-item { @apply flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none; transition: background-color 0.12s; }
     .menu-item svg { @apply text-slate-400; }
     .menu-item-danger { @apply text-danger-600 hover:bg-danger-50; }
     .menu-item-danger svg { @apply text-danger-500; }
 
-    /* ── Navigation ──────────────────────────────────────────── */
-    .nav-link { @apply relative flex h-9 items-center gap-3 rounded-control px-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-900/5 hover:text-slate-900; }
-    .nav-link svg { @apply text-slate-400; }
-    .nav-link[aria-current] { @apply bg-white text-slate-900 shadow-card ring-1 ring-line; }
-    .nav-link[aria-current] svg { @apply text-navy-700; }
-    .nav-heading { @apply mb-1 mt-6 px-2.5 text-xs font-medium text-slate-400; }
+    /* ── Navigation on the frame ─────────────────────────────── */
+    .nav-link { @apply relative flex h-10 items-center gap-3 rounded-[12px] px-3 text-sm font-medium text-[#A9B2D6] hover:text-white; transition: color 0.2s; isolation: isolate; }
+    .nav-link::after { @apply absolute inset-0 -z-10 rounded-[12px] bg-white/[0.06] opacity-0 content-['']; transition: opacity 0.2s; }
+    .nav-link:hover::after { @apply opacity-100; }
+    .nav-link svg { transition: transform 0.4s theme('transitionTimingFunction.glide'); }
+    .nav-link:hover svg { transform: scale(1.1); }
+    .nav-link[aria-current] { @apply text-white; }
+    .nav-link[aria-current]::before { @apply absolute inset-0 -z-10 rounded-[12px] bg-white/[0.12] content-['']; }
+    .sidebar .nav-link[aria-current]::before { view-transition-name: nav-pill; }
+    .nav-heading { @apply mb-1 mt-6 px-3 text-xs font-medium text-[#6F7BB0]; }
 
     /* ── Dialogs (native <dialog>: focus trap and Esc come for free) ── */
     /* :where keeps this weaker than a width utility on the dialog itself */
-    :where(dialog.modal, dialog.drawer) {
-        @apply m-0 max-h-none max-w-none border-0 bg-white p-0 text-slate-700;
-    }
-    dialog::backdrop { background: rgb(10 16 43 / 0.45); }
-    dialog.modal[open] {
-        @apply fixed left-1/2 top-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain rounded-card shadow-pop;
-        animation: dialog-in 0.16s ease-out;
-    }
-    dialog.drawer[open] {
-        @apply fixed inset-y-0 left-auto right-0 flex h-dvh w-full flex-col overflow-hidden shadow-pop sm:max-w-[520px];
-        animation: drawer-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
+    :where(dialog.modal, dialog.drawer) { @apply m-0 max-h-none max-w-none border-0 bg-white p-0 text-slate-600; }
+    dialog { transition: opacity 0.2s, transform 0.42s theme('transitionTimingFunction.glide'), overlay 0.42s allow-discrete, display 0.42s allow-discrete; }
+    dialog::backdrop { background: rgb(9 14 39 / 0); transition: background 0.3s, overlay 0.42s allow-discrete, display 0.42s allow-discrete; }
+    dialog[open]::backdrop { background: rgb(9 14 39 / 0.5); }
+    dialog.modal { @apply fixed left-1/2 top-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-[22px] shadow-pop; opacity: 0; transform: translate(-50%, -46%) scale(0.96); }
+    dialog.modal[open] { @apply flex flex-col; opacity: 1; transform: translate(-50%, -50%); }
+    dialog.drawer { @apply fixed inset-y-0 left-auto right-0 h-dvh w-full overflow-hidden shadow-pop sm:max-w-[540px] lg:inset-y-2.5 lg:right-2.5 lg:h-[calc(100dvh-20px)] lg:rounded-sheet; transform: translateX(calc(100% + 20px)); }
+    dialog.drawer[open] { @apply flex flex-col; transform: none; }
     @media (max-width: 639px) {
-        dialog.modal[open] {
-            @apply bottom-0 left-0 top-auto max-h-[92dvh] w-full translate-x-0 translate-y-0 rounded-b-none;
-            animation: sheet-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-        }
+        dialog.modal { @apply bottom-0 left-0 top-auto max-h-[92dvh] w-full rounded-b-none rounded-t-[26px]; opacity: 1; transform: translateY(100%); }
+        dialog.modal[open] { transform: none; }
     }
-    dialog[open]::backdrop { animation: fade-in 0.16s ease-out; }
+    @starting-style {
+        dialog[open]::backdrop { background: rgb(9 14 39 / 0); }
+        dialog.modal[open] { opacity: 0; transform: translate(-50%, -46%) scale(0.96); }
+        dialog.drawer[open] { transform: translateX(calc(100% + 20px)); }
+        @media (max-width: 639px) { dialog.modal[open] { opacity: 1; transform: translateY(100%); } }
+    }
 
     /* ── Ledger balance bar: owes ← | → gets back ────────────── */
-    .balance-axis { @apply relative h-2 w-full; }
+    .balance-axis { @apply relative h-2.5 w-full; }
     .balance-axis::before { @apply absolute -inset-y-1 left-1/2 w-px bg-slate-300 content-['']; }
-    .balance-axis > span { @apply absolute inset-y-0; }
-    .balance-up { @apply left-1/2 rounded-r bg-success-500; }
-    .balance-down { @apply right-1/2 rounded-l bg-danger-500; }
+    .balance-axis > span { @apply absolute inset-y-0; animation: grow-x 0.9s theme('transitionTimingFunction.glide') both; animation-delay: calc(var(--i, 0) * 45ms + 0.12s); }
+    .balance-up { @apply left-1/2 origin-left rounded-r-full bg-success-500; }
+    .balance-down { @apply right-1/2 origin-right rounded-l-full bg-danger-500; }
+
+    /* ── Things that grow into place ─────────────────────────── */
+    .grow-x { @apply origin-left; animation: grow-x 0.9s theme('transitionTimingFunction.glide') both; animation-delay: calc(var(--i, 0) * 45ms + 0.1s); }
+    .grow-y { @apply origin-bottom; animation: grow-y 0.8s theme('transitionTimingFunction.glide') both; animation-delay: calc(var(--i, 0) * 22ms + 0.1s); }
+    .rise { animation: rise 0.6s theme('transitionTimingFunction.glide') both; animation-delay: calc(var(--i, 0) * 55ms); }
+
+    /* Rows that fold open: the height follows the content */
+    .fold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.38s theme('transitionTimingFunction.glide'), visibility 0.38s; }
+    .fold > * { @apply min-h-0 overflow-hidden; }
+    .fold.is-open { grid-template-rows: 1fr; visibility: visible; }
+
+    /* ── Trip covers (App\Support\TripScene) ─────────────────── */
+    .cover { @apply relative overflow-hidden bg-navy-200; contain: paint; }
+    .scene { @apply absolute inset-0 h-full w-full; }
+    .scene > g { transition: transform 1.1s theme('transitionTimingFunction.glide'); }
+    .group:hover .scene-sun { transform: translateY(-9px); }
+    .group:hover .scene-far { transform: translateX(6px); }
+    .group:hover .scene-mid { transform: translateX(-10px); }
+    .group:hover .scene-near { transform: translateX(-20px) scale(1.015); }
+    .cover-live .scene-sun { animation: sunrise 1.6s theme('transitionTimingFunction.glide') both; }
+    .cover-live .scene-far { animation: settle 1.3s theme('transitionTimingFunction.glide') both; }
+    .cover-live .scene-mid { animation: settle 1.1s theme('transitionTimingFunction.glide') 0.05s both; }
+    .cover-live .scene-near { animation: settle 0.9s theme('transitionTimingFunction.glide') 0.1s both; }
+    .cover-live .scene-stars { animation: twinkle 4s ease-in-out infinite alternate; }
+
+    /* ── Avatars overlapping in a row spread out on hover ────── */
+    .stack > span { transition: margin 0.35s theme('transitionTimingFunction.glide'); }
+    .group:hover .stack > span + span, .stack:hover > span + span { margin-left: -2px; }
 }
 
-@keyframes dialog-in { from { opacity: 0; scale: 0.98; } }
-@keyframes drawer-in { from { transform: translateX(100%); } }
-@keyframes sheet-in { from { transform: translateY(100%); } }
-@keyframes fade-in { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes grow-y { from { transform: scaleY(0); } }
+@keyframes sunrise { from { transform: translateY(90px); opacity: 0; } }
+@keyframes settle { from { transform: translateY(34px); } }
+@keyframes twinkle { from { opacity: 0.35; } to { opacity: 0.85; } }
+@keyframes drift { to { background-position: 900px 0; } }
+@keyframes nudge { 0% { transform: translateX(-5px); opacity: 0; } 55% { transform: translateX(3px); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
+@keyframes toast-time { to { transform: scaleX(0); } }
+
+.drift { animation: drift 120s linear infinite; }
+.toast { animation: toast-in 0.45s theme('transitionTimingFunction.glide') both; }
+.toast-time { animation: toast-time 5s linear forwards; transform-origin: left; }
+.toast:hover .toast-time { animation-play-state: paused; }
+
+/* Thin line at the top while the next page is on its way */
+#page-progress { @apply pointer-events-none fixed inset-x-0 top-0 h-[3px] origin-left scale-x-0 bg-accent-600 opacity-0; z-index: 60; }
+#page-progress.is-on { opacity: 1; transform: scaleX(0.85); transition: transform 6s cubic-bezier(0.05, 0.8, 0.15, 1), opacity 0.2s; }
 
 /* Collapsed sidebar (desktop only). The class sits on <html> and is set before
    first paint, so the layout does not jump while scripts load. */
 @media (min-width: 1024px) {
-    .nav-collapsed .sidebar { width: 64px; }
-    .nav-collapsed .app-shell { padding-left: 64px; }
+    .sidebar { transition: width 0.45s theme('transitionTimingFunction.glide'); }
+    .nav-collapsed .sidebar { width: 76px; }
+    .nav-collapsed .app-shell { padding-left: 76px; }
+    .nav-collapsed .app-frame { left: 76px; }
     .nav-collapsed .sidebar :is(.nav-label, .nav-heading, .nav-trips) { display: none; }
     .nav-collapsed .sidebar .nav-link { justify-content: center; padding: 0; }
     .nav-collapsed .sidebar .nav-count { position: absolute; top: 2px; right: 4px; }
-    .nav-collapsed .sidebar .nav-group + .nav-group { margin-top: 12px; border-top: 1px solid theme('colors.line.DEFAULT'); padding-top: 12px; }
+    .nav-collapsed .sidebar .nav-group + .nav-group { margin-top: 12px; border-top: 1px solid rgb(255 255 255 / 0.1); padding-top: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+    @view-transition { navigation: none; }
     *, ::before, ::after, ::backdrop {
         animation-duration: 0.01ms !important;
+        animation-delay: 0s !important;
+        animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
 }
 
 @media print {
-    .no-print { display: none !important; }
+    .no-print, .app-frame { display: none !important; }
     .app-shell { padding: 0 !important; }
-    body { background: #fff; }
+    body { background: #fff !important; }
     .card { box-shadow: none; break-inside: avoid; }
+    *, ::before, ::after { animation: none !important; }
 }

@@ -25,7 +25,7 @@ class PagesTest extends TestCase
     private function urls(?Trip $trip = null): array
     {
         $urls = ['/dashboard', '/dashboard?period=month', '/dashboard?period=quarter', '/dashboard?period=year', '/dashboard?period=custom&from=2026-01-01&to=2026-12-31',
-            '/dashboard?period=custom&from=rubbish', '/activity', '/trips', '/trips/create', '/expenses', '/expenses/export', '/settlements', '/reports', '/reports?period=year', '/profile'];
+            '/dashboard?period=custom&from=rubbish', '/dashboard?period[]=x', '/trips?sort[]=x&type[]=y', '/people', '/people?sort[]=x', '/activity', '/trips', '/trips/create', '/expenses', '/expenses/export', '/settlements', '/reports', '/reports?period=year', '/profile'];
 
         if ($trip) {
             $urls = [...$urls, ...array_map(fn ($tab) => "/trips/{$trip->id}?tab={$tab}", ['overview', 'expenses', 'settlement', 'members', 'itinerary', 'activity', 'bogus']),
@@ -65,7 +65,7 @@ class PagesTest extends TestCase
         foreach ($this->urls() as $url) {
             $this->get($url)->assertOk();
         }
-        $this->get('/dashboard')->assertSee('Start with a trip');
+        $this->get('/dashboard')->assertSee('Plan your first trip');
     }
 
     public function test_every_page_renders_with_data_and_escapes_names(): void

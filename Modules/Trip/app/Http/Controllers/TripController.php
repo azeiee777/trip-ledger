@@ -11,6 +11,8 @@ use Modules\Core\Services\AuditLogService;
 use Modules\Core\Services\SettlementEngine;
 use Modules\Core\Support\Money;
 use Modules\Expense\Support\ExpenseFilters;
+use Modules\Member\Models\Person;
+use Modules\Member\Services\TripInviter;
 use Modules\Trip\Http\Requests\TripRequest;
 use Modules\Trip\Models\Trip;
 use Modules\Trip\Models\TripMember;
@@ -33,8 +35,8 @@ class TripController extends Controller
 
         $search = is_string($request->query('q')) ? mb_substr(trim($request->query('q')), 0, 100) : '';
         $status = in_array($request->query('status'), [...array_keys(Trip::STATUSES), 'active'], true) ? $request->query('status') : null;
-        $type = array_key_exists((string) $request->query('type'), Trip::TYPES) ? $request->query('type') : null;
-        $sort = array_key_exists((string) $request->query('sort'), self::SORTS) ? $request->query('sort') : 'recent';
+        $type = is_string($request->query('type')) && array_key_exists($request->query('type'), Trip::TYPES) ? $request->query('type') : null;
+        $sort = is_string($request->query('sort')) && array_key_exists($request->query('sort'), self::SORTS) ? $request->query('sort') : 'recent';
 
         $trips = Trip::visibleTo($user)
             ->when($search !== '', function ($q) use ($search) {
@@ -63,17 +65,20 @@ class TripController extends Controller
         ]);
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        return view('trip::create', ['trip' => new Trip(['trip_type' => 'road_trip', 'status' => 'upcoming'])]);
+        return view('trip::create', [
+            'trip' => new Trip(['trip_type' => 'road_trip', 'status' => 'upcoming']),
+            'people' => Person::visibleTo($request->user())->others($request->user())->orderBy('name')->get(),
+        ]);
     }
 
-    public function store(TripRequest $request)
+    public function store(TripRequest $request, TripInviter $inviter)
     {
         $user = $request->user();
 
-        $trip = DB::transaction(function () use ($request, $user) {
-            $trip = Trip::create([...$request->validated(), 'user_id' => $user->id]);
+        [$trip, $members] = DB::transaction(function () use ($request, $user, $inviter) {
+            $trip = Trip::create([...$request->tripData(), 'user_id' => $user->id]);
 
             // Creator is always admin with accepted status
             $trip->members()->create([
@@ -84,12 +89,17 @@ class TripController extends Controller
                 'joined_at' => now(),
             ]);
 
-            $trip->refreshTotals();
+            $this->auditLog->log($trip->id, $user->id, 'trip_created');
+            $members = $request->addTo($trip, $inviter);
 
-            return $trip;
+            return [$trip, $members];
         });
 
-        $this->auditLog->log($trip->id, $user->id, 'trip_created');
+        if ($request->boolean('invite')) {
+            // Several emails take seconds on shared hosting, so send them once
+            // the new trip is already on screen
+            defer(fn () => $members->where('invite_status', 'pending')->each(fn (TripMember $member) => $inviter->invite($trip, $member)));
+        }
 
         return redirect()->route('trips.show', $trip)->with('success', "{$trip->name} created.");
     }
@@ -123,7 +133,7 @@ class TripController extends Controller
             'overview' => $this->overviewData($request, $trip),
             'expenses' => $this->expensesData($request, $trip),
             'itinerary' => $this->itineraryData($trip),
-            'members' => $this->membersData($trip),
+            'members' => $this->membersData($request, $trip),
             'settlement' => $this->settlementData($trip),
             'activity' => $this->activityData($request, $trip),
         };
@@ -140,7 +150,7 @@ class TripController extends Controller
 
     public function update(TripRequest $request, Trip $trip)
     {
-        $trip->update($request->validated());
+        $trip->update($request->tripData());
 
         if ($trip->wasChanged()) {
             $this->auditLog->log($trip->id, $request->user()->id, 'trip_updated');
@@ -258,7 +268,7 @@ class TripController extends Controller
         ];
     }
 
-    private function membersData(Trip $trip): array
+    private function membersData(Request $request, Trip $trip): array
     {
         $members = $trip->members()->with('user')
             ->orderByRaw("CASE WHEN role = 'admin' THEN 0 ELSE 1 END")
@@ -267,6 +277,10 @@ class TripController extends Controller
         return [
             'members' => $members,
             'positions' => $this->engine->positions($members->pluck('id')),
+            'people' => $trip->isManagedBy($request->user())
+                ? Person::visibleTo($request->user())->others($request->user())
+                    ->whereNotIn('id', $members->pluck('person_id')->filter())->orderBy('name')->get()
+                : collect(),
             'groups' => $trip->carGroups()->get()->map(fn ($group) => (object) [
                 'model' => $group,
                 'members' => $members->whereIn('id', $group->member_ids ?? [])->values(),

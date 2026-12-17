@@ -14,6 +14,8 @@ use Modules\Core\Support\Money;
 use Modules\Dashboard\Support\Period;
 use Modules\Expense\Models\Expense;
 use Modules\Expense\Models\ExpenseSplit;
+use Modules\Member\Services\PersonLedger;
+use Modules\Settlement\Models\Settlement;
 use Modules\Trip\Models\Trip;
 use Modules\Trip\Models\TripMember;
 
@@ -22,7 +24,7 @@ class DashboardController extends Controller
     /** At most this many bars on the trend chart. */
     private const MAX_MONTHS = 12;
 
-    public function __construct(private SettlementEngine $engine) {}
+    public function __construct(private SettlementEngine $engine, private PersonLedger $people) {}
 
     public function index(Request $request)
     {
@@ -53,7 +55,6 @@ class DashboardController extends Controller
                 'organised' => $trips->where('user_id', $user->id)->count(),
             ],
             'groupSpend' => (float) $spendByTrip->sum(),
-            'expenseCount' => $spend()->count(),
             'myShare' => (float) $shares()->sum('share_amount'),
             'myPaid' => (float) $spend()->whereIn('paid_by_member_id', $memberIds)->sum('amount'),
             'owedToYou' => Money::fromMinor((int) $nets->filter(fn ($n) => $n > 0)->sum()),
@@ -74,6 +75,7 @@ class DashboardController extends Controller
                 ->with(['trip', 'createdBy'])->oldest()->take(4)->get(),
             'invitations' => TripMember::awaitingReplyFrom($user)->with('trip.owner')->latest()->get(),
             'partners' => $this->partners($user, $trips->pluck('id')),
+            'dues' => $this->dues($user),
         ]);
     }
 
@@ -150,15 +152,31 @@ class DashboardController extends Controller
     private function partners(User $user, Collection $tripIds): Collection
     {
         return TripMember::whereIn('trip_id', $tripIds)
-            ->whereNotNull('user_id')
-            ->where('user_id', '!=', $user->id)
-            ->where('invite_status', 'accepted')
-            ->whereHas('user')
-            ->groupBy('user_id')
-            ->selectRaw('user_id, COUNT(DISTINCT trip_id) as trips')
-            ->orderByDesc('trips')
+            ->whereHas('person', fn ($q) => $q->others($user))
+            ->groupBy('person_id')
+            ->selectRaw('person_id, COUNT(DISTINCT trip_id) as trips')
+            ->orderByDesc('trips')->orderBy('person_id')
             ->take(5)
-            ->with('user')
+            ->with('person')
             ->get();
+    }
+
+    /** What is open between the user and each person, largest first; positive when they owe the user. */
+    private function dues(User $user): Collection
+    {
+        return $this->people->between($user)
+            ->map(fn (Settlement $s) => (object) [
+                'member' => $s->viewer_pays ? $s->receiver : $s->payer,
+                'minor' => ($s->viewer_pays ? -1 : 1) * Money::toMinor($s->remaining_amount),
+            ])
+            ->groupBy('member.person_id')
+            ->map(fn (Collection $rows) => (object) [
+                'person_id' => $rows->first()->member->person_id,
+                'name' => $rows->first()->member->display_name,
+                'amount' => Money::fromMinor($rows->sum('minor')),
+            ])
+            ->filter(fn ($due) => $due->amount != 0)
+            ->sortByDesc(fn ($due) => abs($due->amount))
+            ->values();
     }
 }

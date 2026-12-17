@@ -11,7 +11,7 @@
             @csrf @method('PUT')
             <input type="hidden" name="_form" value="expense">
             <div class="p-5 sm:p-6">@include('expense::partials.form')</div>
-            <div class="flex items-center justify-end gap-2 border-t border-line-soft px-5 py-4 sm:px-6">
+            <div class="flex items-center justify-end gap-2 px-6 pb-7 sm:px-8">
                 <a href="{{ route('trips.show', ['trip' => $trip, 'tab' => 'expenses']) }}" class="btn btn-secondary">Cancel</a>
                 <button type="submit" class="btn btn-primary" :disabled="! canSubmit">Save changes</button>
             </div>

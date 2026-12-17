@@ -24,6 +24,12 @@ export function initDialogs() {
 
         if (opener) {
             event.preventDefault();
+
+            // "Do it another way" inside a dialog replaces that dialog
+            if (opener.hasAttribute('data-dialog-close')) {
+                opener.closest('dialog')?.close();
+            }
+
             openDialog(opener.dataset.dialogOpen);
 
             return;

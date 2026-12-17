@@ -25,14 +25,14 @@ $setup = $isAdmin && ! ($steps[0][1] && $steps[1][1]);
     </section>
 @endif
 
-<dl class="card mb-5 grid grid-cols-2 divide-line-soft max-lg:[&>*:nth-child(n+3)]:border-t max-lg:[&>*:nth-child(odd)]:border-r lg:grid-cols-4 lg:divide-x">
-    <div class="p-4 sm:p-5"><dt class="text-[13px] text-slate-500">Group spend</dt><dd class="mt-1"><x-ui.money :value="$trip->total_spend" class="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl" /></dd><dd class="mt-1 text-[13px] text-slate-500">{{ $expenseCount }} {{ Str::plural('expense', $expenseCount) }}</dd></div>
-    <div class="p-4 sm:p-5"><dt class="text-[13px] text-slate-500">Average per person</dt><dd class="mt-1"><x-ui.money :value="$people ? $trip->total_spend / $people : 0" class="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl" /></dd><dd class="mt-1 text-[13px] text-slate-500">{{ $people }} {{ Str::plural('person', $people) }}</dd></div>
-    <div class="p-4 sm:p-5"><dt class="text-[13px] text-slate-500">Your share</dt><dd class="mt-1"><x-ui.money :value="$me?->share ?? 0" class="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl" /></dd><dd class="mt-1 text-[13px] text-slate-500">You paid @money($me?->paid ?? 0)</dd></div>
-    <div class="p-4 sm:p-5"><dt class="text-[13px] text-slate-500">Your balance</dt><dd class="mt-1"><x-ui.money :value="$me?->net ?? 0" signed tone class="text-xl font-semibold tracking-tight sm:text-2xl" /></dd><dd class="mt-1 text-[13px] text-slate-500">{{ ! $me || $me->net == 0 ? 'Nothing due' : ($me->net > 0 ? 'You get this back' : 'You owe this') }}</dd></div>
+<dl class="card rise mb-5 grid grid-cols-2 divide-line-soft max-lg:[&>*:nth-child(n+3)]:border-t max-lg:[&>*:nth-child(odd)]:border-r lg:grid-cols-4 lg:divide-x">
+    <div class="p-4 sm:p-5"><dt class="text-[13px] text-slate-500">Group spend</dt><dd class="mt-1"><x-ui.money :value="$trip->total_spend" count class="figure text-xl sm:text-[26px]" /></dd><dd class="mt-1 text-[13px] text-slate-500">{{ $expenseCount }} {{ Str::plural('expense', $expenseCount) }}</dd></div>
+    <div class="p-4 sm:p-5"><dt class="text-[13px] text-slate-500">Average per person</dt><dd class="mt-1"><x-ui.money :value="$people ? $trip->total_spend / $people : 0" count class="figure text-xl sm:text-[26px]" /></dd><dd class="mt-1 text-[13px] text-slate-500">{{ $people }} {{ Str::plural('person', $people) }}</dd></div>
+    <div class="p-4 sm:p-5"><dt class="text-[13px] text-slate-500">Your share</dt><dd class="mt-1"><x-ui.money :value="$me?->share ?? 0" count class="figure text-xl sm:text-[26px]" /></dd><dd class="mt-1 text-[13px] text-slate-500">You paid @money($me?->paid ?? 0)</dd></div>
+    <div class="p-4 sm:p-5"><dt class="text-[13px] text-slate-500">Your balance</dt><dd class="mt-1"><x-ui.money :value="$me?->net ?? 0" :class="'figure text-xl sm:text-[26px]'.(($me?->net ?? 0) > 0 ? ' !text-success-600' : (($me?->net ?? 0) < 0 ? ' !text-danger-600' : ''))" count signed /></dd><dd class="mt-1 text-[13px] text-slate-500">{{ ! $me || $me->net == 0 ? 'Nothing due' : ($me->net > 0 ? 'You get this back' : 'You owe this') }}</dd></div>
 </dl>
 
-<section class="card mb-5">
+<section class="card rise mb-5" style="--i:1">
     <div class="card-head"><h2 class="card-title">Balances</h2><a href="{{ route('trips.show', ['trip' => $trip, 'tab' => 'settlement']) }}" class="link text-[13px]">Settle up</a></div>
     @include('trip::partials.ledger', ['you' => $currentMember])
 </section>

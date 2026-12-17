@@ -21,7 +21,7 @@ class Period
 
     public static function fromRequest(Request $request): self
     {
-        $key = array_key_exists((string) $request->query('period'), self::OPTIONS) ? $request->query('period') : 'all';
+        $key = is_string($request->query('period')) && array_key_exists($request->query('period'), self::OPTIONS) ? $request->query('period') : 'all';
         $now = LocalTime::now();
 
         if ($key === 'custom') {

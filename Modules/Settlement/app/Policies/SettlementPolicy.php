@@ -7,7 +7,7 @@ use Modules\Settlement\Models\Settlement;
 
 class SettlementPolicy
 {
-    /** Only the payer themselves or the trip organiser can record a payment. */
+    /** Either side of the payment, or the trip organiser, can record it. */
     public function pay(User $user, Settlement $settlement): bool
     {
         $trip = $settlement->trip;
@@ -17,7 +17,8 @@ class SettlementPolicy
         }
 
         return $trip->isManagedBy($user)
-            || ($settlement->payer?->user_id === $user->id && $settlement->payer->hasAccepted());
+            || ($settlement->payer?->user_id === $user->id && $settlement->payer->hasAccepted())
+            || ($settlement->receiver?->user_id === $user->id && $settlement->receiver->hasAccepted());
     }
 
     /** Reversing a recorded payment is reserved for the trip organiser. */

@@ -10,7 +10,7 @@ $isPaid = $s->status === 'paid';
 $mine = fn ($member) => $user && $member->user_id === $user->id ? 'You' : $member->display_name;
 $bag = "settlement{$s->id}";
 @endphp
-<li class="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+<li class="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 sm:px-6">
     <div class="flex min-w-0 flex-1 basis-72 items-center gap-3">
         <span class="flex shrink-0 items-center"><x-ui.avatar :name="$s->payer->display_name" :size="34" class="ring-2 ring-white" /><x-ui.avatar :name="$s->receiver->display_name" :size="34" class="-ml-2 ring-2 ring-white" /></span>
         <div class="min-w-0">
@@ -60,13 +60,13 @@ $bag = "settlement{$s->id}";
     <x-ui.dialog id="pay-{{ $s->id }}" title="Record payment" :description="$s->payer->display_name.' to '.$s->receiver->display_name" :open="$errors->getBag($bag)->any()">
         <form method="POST" action="{{ route('settlements.mark-paid', $s) }}">
             @csrf @method('PATCH')
-            <div class="space-y-5 p-5">
+            <div class="space-y-5 px-6 py-5">
                 <x-ui.input name="paid_amount" id="paid-{{ $s->id }}" type="number" inputmode="decimal" step="0.01" min="0.01" :max="number_format($s->remaining_amount, 2, '.', '')" label="Amount" prefix="₹" :bag="$bag"
                             class="no-spin tnum !h-12 !text-xl font-semibold" :value="number_format($s->remaining_amount, 2, '.', '')" :hint="'Enter less for a part payment. '.\Modules\Core\Support\Money::format($s->remaining_amount).' is due.'" required data-autofocus />
                 <x-ui.select name="payment_method" id="method-{{ $s->id }}" label="Paid by" :bag="$bag" :options="Settlement::METHODS" required />
                 <x-ui.input name="payment_note" id="note-{{ $s->id }}" label="Note" :bag="$bag" maxlength="255" placeholder="Reference number or app used" optional />
             </div>
-            <div class="flex justify-end gap-2 border-t border-line-soft px-5 py-4">
+            <div class="flex justify-end gap-2 px-6 pb-6">
                 <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>
                 <button type="submit" class="btn btn-primary">Record payment</button>
             </div>

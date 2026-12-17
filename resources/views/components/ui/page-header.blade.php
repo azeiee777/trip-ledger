@@ -1,7 +1,7 @@
 @props(['title', 'description' => null])
-<header {{ $attributes->class('mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4') }}>
+<header {{ $attributes->class('rise mb-7 flex flex-wrap items-start justify-between gap-x-6 gap-y-4') }}>
     <div class="min-w-0">
-        <h1 class="text-[22px] font-semibold leading-8">{{ $title }}</h1>
+        <h1 class="text-[28px] leading-9 sm:text-[32px] sm:leading-10">{{ $title }}</h1>
         @if($description)<p class="mt-0.5 max-w-2xl text-slate-500">{{ $description }}</p>@endif
         {{ $slot }}
     </div>

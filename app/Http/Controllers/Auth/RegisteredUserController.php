@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Modules\Trip\Models\TripMember;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class RegisteredUserController extends Controller
@@ -55,11 +54,6 @@ class RegisteredUserController extends Controller
         } catch (TransportExceptionInterface $e) {
             report($e);
         }
-
-        // Link any trip invites sent to this email before the account existed
-        TripMember::where('invite_email', $user->email)
-            ->whereNull('user_id')
-            ->update(['user_id' => $user->id]);
 
         $request->session()->forget('invited_email');
 

@@ -39,7 +39,9 @@ class InvitationController extends Controller
     {
         $this->ensureInvited($request, $member);
 
-        $member->update(['invite_status' => 'declined', 'invite_otp' => null]);
+        // Not travelling after all, so leave them out of new expenses
+        $member->update(['invite_status' => 'declined', 'invite_otp' => null, 'is_active' => false]);
+        $member->trip->refreshTotals();
         $this->auditLog->log($member->trip_id, $request->user()->id, 'member_declined');
 
         return redirect()->route('dashboard')->with('success', 'Invite declined.');

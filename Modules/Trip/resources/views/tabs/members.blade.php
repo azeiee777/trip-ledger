@@ -24,7 +24,7 @@
                 <h2 class="card-title">People</h2>
                 <p class="card-note">{{ $members->where('is_active', true)->count() }} sharing expenses</p>
             </div>
-            @if($isAdmin)<button type="button" class="btn btn-primary btn-sm" data-dialog-open="add-member"><x-ui.icon name="user-plus" :size="15" />Add person</button>@endif
+            @if($isAdmin)<button type="button" class="btn btn-primary btn-sm" data-dialog-open="add-member"><x-ui.icon name="user-plus" :size="16" />Add people</button>@endif
         </div>
         <ul class="divide-y divide-line-soft">
             @foreach($members as $m)
@@ -37,10 +37,10 @@
                     $emailEditable = ! $isOrganiser && ! ($m->invite_status === 'accepted' && $m->user_id);
                 @endphp
                 <li class="flex items-center gap-3 px-5 py-3.5">
-                    <x-ui.avatar :name="$m->display_name" :size="38" :class="$m->is_active ? '' : 'opacity-50'" />
+                    <x-ui.avatar :name="$m->display_name" :size="42" :class="$m->is_active ? '' : 'opacity-50'" :style="'view-transition-name:person-'.$m->person_id" />
                     <div class="min-w-0 flex-1">
                         <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span class="font-medium text-slate-900 [overflow-wrap:anywhere]">{{ $m->display_name }}@if($m->user_id === auth()->id()) <span class="font-normal text-slate-400">(you)</span>@endif</span>
+                            <a href="{{ route('people.show', $m->person_id) }}" class="rounded font-medium text-slate-900 [overflow-wrap:anywhere] hover:text-accent-600">{{ $m->display_name }}@if($m->user_id === auth()->id()) <span class="font-normal text-slate-400">(you)</span>@endif</a>
                             @if($isOrganiser)<x-ui.badge tone="info">Organiser</x-ui.badge>@endif
                             @if($m->invite_status === 'pending')
                                 <x-ui.badge tone="warning">{{ $m->inviteExpired() ? 'Invite expired' : 'Invited' }}</x-ui.badge>
@@ -90,7 +90,7 @@
                         <x-ui.dialog id="member-{{ $m->id }}" title="Edit {{ $m->display_name }}" :open="$hasErrors && ! $errors->getBag($bag)->has('invite_email')">
                             <form method="POST" action="{{ route('trips.members.update', [$trip, $m]) }}">
                                 @csrf @method('PUT')
-                                <div class="space-y-5 p-5">
+                                <div class="space-y-5 px-6 py-5">
                                     @if($m->user_id)
                                         <p class="text-slate-500">{{ $m->display_name }} has a TripLedger account, so the name comes from their profile.</p>
                                     @else
@@ -99,7 +99,7 @@
                                     <x-ui.input name="guest_phone" id="phone-{{ $m->id }}" type="tel" label="Phone" :bag="$bag" :value="$m->guest_phone" maxlength="20" optional />
                                     <x-ui.input name="upi_id" id="upi-{{ $m->id }}" label="UPI ID" :bag="$bag" :value="$m->upi_id" placeholder="name@bank" maxlength="100" hint="Lets people pay them with one tap when settling up." optional />
                                 </div>
-                                <div class="flex justify-end gap-2 border-t border-line-soft px-5 py-4">
+                                <div class="flex justify-end gap-2 px-6 pb-6">
                                     <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>
                                     <button type="submit" class="btn btn-primary">Save</button>
                                 </div>
@@ -110,8 +110,8 @@
                             <x-ui.dialog id="invite-{{ $m->id }}" :title="$m->invite_email ? 'Change email' : 'Invite '.$m->display_name" description="They get a link and a code to open this trip." :open="$errors->getBag($bag)->has('invite_email')">
                                 <form method="POST" action="{{ route('trips.members.update-email', [$trip, $m]) }}">
                                     @csrf @method('PATCH')
-                                    <div class="p-5"><x-ui.input name="invite_email" id="email-{{ $m->id }}" type="email" label="Email" :bag="$bag" :value="$m->invite_email" maxlength="255" required data-autofocus /></div>
-                                    <div class="flex justify-end gap-2 border-t border-line-soft px-5 py-4">
+                                    <div class="px-6 py-5"><x-ui.input name="invite_email" id="email-{{ $m->id }}" type="email" label="Email" :bag="$bag" :value="$m->invite_email" maxlength="255" required data-autofocus /></div>
+                                    <div class="flex justify-end gap-2 px-6 pb-6">
                                         <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>
                                         <button type="submit" class="btn btn-primary">Send invite</button>
                                     </div>
@@ -155,7 +155,7 @@
             <ul class="divide-y divide-line-soft">
                 @foreach($groups as $group)
                     <li class="flex items-center gap-3 px-5 py-3.5">
-                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-slate-100 text-slate-500"><x-ui.icon name="car" :size="17" /></span>
+                        <span class="tile h-10 w-10"><x-ui.icon name="car" :size="17" /></span>
                         <div class="min-w-0 flex-1">
                             <p class="font-medium text-slate-900">{{ $group->model->name }}</p>
                             <p class="truncate text-[13px] text-slate-500">{{ $group->members->map->display_name->implode(', ') ?: 'Nobody in this group' }}</p>
@@ -174,18 +174,32 @@
 @endif
 
 @if($isAdmin)
-    <x-ui.dialog id="add-member" title="Add person" description="They can share expenses with or without an account." :open="$errors->addMember->any()">
+    <x-ui.dialog id="add-member" title="Add people" width="sm:max-w-lg" :open="$errors->pickPeople->any()">
+        <form method="POST" action="{{ route('trips.people.attach', $trip) }}">
+            @csrf
+            <div class="px-6 py-5">
+                <p class="mb-4">Pick people you know or type a new name. They share expenses from now on.</p>
+                <x-people.picker :people="$people" bag="pickPeople" id="member-people" />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 px-6 pb-6">
+                <button type="button" class="link" data-dialog-close data-dialog-open="new-member">Add one person with details</button>
+                <button type="submit" class="btn btn-primary">Add to trip</button>
+            </div>
+        </form>
+    </x-ui.dialog>
+
+    <x-ui.dialog id="new-member" title="Add a new person" description="They can share expenses with or without an account." :open="$errors->addMember->any()">
         <form method="POST" action="{{ route('trips.members.store', $trip) }}">
             @csrf
-            <div class="space-y-5 p-5">
+            <div class="space-y-5 px-6 py-5">
                 <x-ui.input name="guest_name" id="new-name" label="Name" bag="addMember" maxlength="100" required data-autofocus />
-                <x-ui.input name="invite_email" id="new-email" type="email" label="Email" bag="addMember" maxlength="255" hint="Sends an invite. Leave empty for someone who only needs to be in the splits." optional />
+                <x-ui.input name="invite_email" id="new-email" type="email" label="Email" bag="addMember" maxlength="255" hint="Sends an invite, so they can open the trip themselves." optional />
                 <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <x-ui.input name="guest_phone" id="new-phone" type="tel" label="Phone" bag="addMember" maxlength="20" optional />
                     <x-ui.input name="upi_id" id="new-upi" label="UPI ID" bag="addMember" placeholder="name@bank" maxlength="100" optional />
                 </div>
             </div>
-            <div class="flex justify-end gap-2 border-t border-line-soft px-5 py-4">
+            <div class="flex justify-end gap-2 px-6 pb-6">
                 <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>
                 <button type="submit" class="btn btn-primary">Add person</button>
             </div>
@@ -195,11 +209,11 @@
     <x-ui.dialog id="add-car" title="New car group" :open="$errors->carGroup->any()">
         <form method="POST" action="{{ route('trips.cargroups.store', $trip) }}">
             @csrf
-            <div class="space-y-5 p-5">
+            <div class="space-y-5 px-6 py-5">
                 <x-ui.input name="name" id="car-name" label="Name" bag="carGroup" maxlength="100" placeholder="White Innova" required data-autofocus />
                 @php $chosen = $errors->carGroup->any() ? array_map('intval', (array) old('member_ids', [])) : []; @endphp
                 <x-ui.field name="member_ids" label="Who rides in it?" bag="carGroup" required>
-                    <div class="max-h-64 divide-y divide-line-soft overflow-y-auto rounded-card border border-line">
+                    <div class="max-h-64 divide-y divide-line-soft overflow-y-auto rounded-[16px] border border-line">
                         @foreach($members->where('is_active', true) as $m)
                             <label class="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
                                 <input type="checkbox" name="member_ids[]" value="{{ $m->id }}" class="checkbox" @checked(in_array($m->id, $chosen, true))>
@@ -209,7 +223,7 @@
                     </div>
                 </x-ui.field>
             </div>
-            <div class="flex justify-end gap-2 border-t border-line-soft px-5 py-4">
+            <div class="flex justify-end gap-2 px-6 pb-6">
                 <button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button>
                 <button type="submit" class="btn btn-primary">Create group</button>
             </div>

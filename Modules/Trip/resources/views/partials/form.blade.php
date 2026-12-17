@@ -1,6 +1,6 @@
 @use('Modules\Trip\Models\Trip')
 {{-- Trip details, shared by the create and edit pages --}}
-<div class="space-y-5 p-5 sm:p-6">
+<div class="space-y-6 p-6 sm:p-8 sm:pb-7">
     <x-ui.input name="name" label="Trip name" :value="$trip->name" placeholder="Chakrata road trip" required maxlength="255" :autofocus="! $trip->exists" />
     <x-ui.input name="destination" label="Destination" :value="$trip->destination" placeholder="Chakrata, Uttarakhand" maxlength="255" optional />
 
@@ -10,7 +10,7 @@
             @foreach(Trip::TYPES as $key => $type)
                 <label class="relative cursor-pointer">
                     <input type="radio" name="trip_type" value="{{ $key }}" class="peer sr-only" @checked(old('trip_type', $trip->trip_type) === $key)>
-                    <span class="flex h-11 items-center gap-2.5 rounded-control border border-line-strong px-3 font-medium text-slate-600 transition-colors hover:border-slate-400 peer-checked:border-navy-800 peer-checked:bg-navy-50 peer-checked:text-navy-800 peer-focus-visible:ring-[3px] peer-focus-visible:ring-accent-600/30"><x-ui.icon :name="$type['icon']" />{{ $type['label'] }}</span>
+                    <span class="choice h-12 px-3.5"><x-ui.icon :name="$type['icon']" />{{ $type['label'] }}</span>
                 </label>
             @endforeach
         </div>

@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Expense\Models\Expense;
 use Modules\Expense\Models\ExpenseSplit;
+use Modules\Member\Models\Person;
+use Modules\Member\Services\PeopleDirectory;
 use Modules\Settlement\Models\Settlement;
 
 class TripMember extends Model
@@ -17,7 +19,7 @@ class TripMember extends Model
     use HasFactory;
 
     protected $fillable = [
-        'trip_id', 'user_id', 'guest_name', 'guest_phone', 'invite_email',
+        'trip_id', 'user_id', 'person_id', 'guest_name', 'guest_phone', 'invite_email',
         'invite_otp', 'upi_id', 'is_active', 'role', 'invite_status',
         'invite_sent_at', 'invite_accepted_at', 'invite_token_expires_at', 'joined_at',
     ];
@@ -32,6 +34,24 @@ class TripMember extends Model
         'invite_accepted_at' => 'datetime',
         'invite_token_expires_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (TripMember $member) {
+            $member->person_id ??= app(PeopleDirectory::class)->resolve($member)->id;
+        });
+
+        static::updated(function (TripMember $member) {
+            if ($member->wasChanged(['user_id', 'invite_status']) && $member->user_id && $member->hasAccepted()) {
+                app(PeopleDirectory::class)->attachAccount($member);
+            }
+        });
+    }
+
+    public function person(): BelongsTo
+    {
+        return $this->belongsTo(Person::class);
+    }
 
     /** Unexpired invites addressed to this user on trips that still exist. */
     public function scopeAwaitingReplyFrom(Builder $query, User $user): void

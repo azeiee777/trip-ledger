@@ -22,12 +22,12 @@ $hasPayments = $ledger->contains(fn ($row) => $row->sent > 0 || $row->received >
     <tbody>
         @foreach($ledger as $row)
             @php $settled = $row->sent - $row->received; @endphp
-            <tr>
+            <tr style="--i:{{ $loop->index }}">
                 <td>
-                    <span class="flex items-center gap-2.5">
-                        <x-ui.avatar :name="$row->member->display_name" :size="30" />
+                    <span class="flex items-center gap-3">
+                        <x-ui.avatar :name="$row->member->display_name" :size="34" />
                         <span class="min-w-0">
-                            <span class="block font-medium text-slate-900">{{ $row->member->display_name }}@if($you && $you->id === $row->member->id) <span class="font-normal text-slate-400">(you)</span>@endif</span>
+                            @auth<a href="{{ route('people.show', $row->member->person_id) }}" class="block rounded font-medium text-slate-900 hover:text-accent-600">@else<span class="block font-medium text-slate-900">@endauth{{ $row->member->display_name }}@if($you && $you->id === $row->member->id) <span class="font-normal text-slate-400">(you)</span>@endif @auth</a>@else</span>@endauth
                             <span class="tnum block text-[13px] text-slate-500 sm:hidden">Paid @money($row->paid) · share @money($row->share)</span>
                             @unless($row->member->is_active)<span class="block text-[13px] text-slate-400">Inactive</span>@endunless
                         </span>

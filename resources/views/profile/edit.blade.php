@@ -9,7 +9,7 @@
 
     <div class="divide-y divide-line [&>section]:grid [&>section]:gap-x-10 [&>section]:gap-y-5 [&>section]:py-8 first:[&>section]:pt-2 lg:[&>section]:grid-cols-[260px_minmax(0,1fr)]">
         <section>
-            <div><h2 class="font-semibold">Profile</h2><p class="mt-1 text-slate-500">Your name is shown to everyone you travel with. Trip organisers also see your email, phone and UPI ID, and people who owe you can pay to that UPI ID.</p></div>
+            <div><h2 class="font-semibold">Profile</h2><p class="mt-1 text-slate-500">Your name is shown to everyone you travel with. Trip organisers also see the details you fill in here, and people who owe you can pay to your UPI ID.</p></div>
             <form method="POST" action="{{ route('profile.update') }}" class="card">
                 @csrf @method('PATCH')
                 <div class="space-y-5 p-5 sm:p-6">
@@ -18,9 +18,14 @@
                     <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
                         <x-ui.input name="phone" type="tel" label="Phone" :value="$user->phone" autocomplete="tel" maxlength="20" optional />
                         <x-ui.input name="upi_id" label="UPI ID" :value="$user->upi_id" placeholder="name@bank" maxlength="100" hint="Friends can pay you in one tap." optional />
+                        <x-ui.input name="city" label="City" :value="$person->city" autocomplete="address-level2" maxlength="100" optional />
+                        <x-ui.select name="food_preference" label="Food" :value="$person->food_preference" placeholder="Not set" :options="\Modules\Member\Models\Person::FOOD" optional />
+                    </div>
+                    <x-ui.input name="emergency_contact" label="Emergency contact" :value="$person->emergency_contact" placeholder="Name and number" maxlength="255" hint="Only the organisers of your trips can see this." optional />
+                    <div>
                     </div>
                 </div>
-                <div class="flex justify-end border-t border-line-soft px-5 py-4 sm:px-6"><button type="submit" class="btn btn-primary">Save profile</button></div>
+                <div class="flex justify-end px-6 pb-7"><button type="submit" class="btn btn-primary">Save profile</button></div>
             </form>
         </section>
 
@@ -35,7 +40,7 @@
                         <div><label for="password_confirmation" class="label">Repeat new password</label><x-ui.password name="password_confirmation" bag="updatePassword" autocomplete="new-password" /></div>
                     </div>
                 </div>
-                <div class="flex justify-end border-t border-line-soft px-5 py-4 sm:px-6"><button type="submit" class="btn btn-primary">Change password</button></div>
+                <div class="flex justify-end px-6 pb-7"><button type="submit" class="btn btn-primary">Change password</button></div>
             </form>
         </section>
 
@@ -55,7 +60,7 @@
                 @if($ownedTrips)<x-ui.alert tone="warning">You organise {{ $ownedTrips }} {{ Str::plural('trip', $ownedTrips) }}. Other members can still open {{ $ownedTrips === 1 ? 'it' : 'them' }}, but nobody can approve expenses or change the trip after you leave.</x-ui.alert>@endif
                 <div><label for="delete_password" class="label">Enter your password to confirm</label><x-ui.password name="password" id="delete_password" bag="userDeletion" autocomplete="current-password" data-autofocus /></div>
             </div>
-            <div class="flex justify-end gap-2 border-t border-line-soft px-5 py-4"><button type="button" class="btn btn-secondary" data-dialog-close>Keep account</button><button type="submit" class="btn btn-danger">Delete account</button></div>
+            <div class="flex justify-end gap-2 px-6 pb-6"><button type="button" class="btn btn-secondary" data-dialog-close>Keep account</button><button type="submit" class="btn btn-danger">Delete account</button></div>
         </form>
     </x-ui.dialog>
 </x-app-layout>
