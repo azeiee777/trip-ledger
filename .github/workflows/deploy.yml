@@ -74,6 +74,18 @@ jobs:
       - name: Use the Hostinger front controller
         run: sed -e "s#__APP_DIR__#${APP_DIR}#" -e "s#__HOST__#${SITE_URL#https://}#g" deploy/public_html-index.php > public/index.php
 
+      # abdulajij.in also hosts other sites, on an older PHP. This applies 8.4 to
+      # the app's own folder only, the way Hostinger documents it.
+      - name: Choose the PHP version
+        run: |
+          cat - public/.htaccess > htaccess.tmp <<'EOF'
+          <FilesMatch "\.(php|phtml)$">
+              SetHandler application/x-lsphp84
+          </FilesMatch>
+
+          EOF
+          mv htaccess.tmp public/.htaccess
+
       - name: Show the maintenance page
         uses: appleboy/ssh-action@v1
         with:
