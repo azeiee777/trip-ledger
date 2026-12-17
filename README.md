@@ -104,6 +104,8 @@ To run it on the server, store the file as a secret, start the "Import trips" wo
 gzip -c trips.json | base64 -w0 | gh secret set TRIP_IMPORT
 ```
 
+If imported trips were paid back long ago, `php artisan ledger:settle 1,2,3` records every open payment on them as paid. The "Settle trips" workflow runs it on the server. A payment can be reversed on the trip's Settlement tab.
+
 ### Backups
 
 `php artisan ledger:backup` writes a compressed dump to `storage/app/private/backups` and keeps the last ten. To restore one:

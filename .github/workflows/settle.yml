@@ -1,0 +1,50 @@
+name: Settle trips
+
+# Marks every open payment of finished trips as paid. Run "check" first.
+# This log is public, and the command prints trip IDs and counts only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      trips:
+        description: Trip IDs, separated by commas
+        required: true
+      mode:
+        description: check tries everything and undoes it
+        type: choice
+        options: [check, settle]
+        default: check
+
+# Never at the same time as a deploy
+concurrency:
+  group: hostinger
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  settle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1
+        env:
+          TRIPS: ${{ inputs.trips }}
+          MODE: ${{ inputs.mode }}
+        with:
+          host: ${{ secrets.HOSTINGER_SSH_HOST }}
+          username: ${{ secrets.HOSTINGER_SSH_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
+          port: 65002
+          envs: TRIPS,MODE
+          script: |
+            set -eu
+            case "$TRIPS" in ''|*[!0-9,]*) echo "Trip IDs must be numbers separated by commas"; exit 1;; esac
+            PHP=php; [ -x /opt/alt/php84/usr/bin/php ] && PHP=/opt/alt/php84/usr/bin/php
+            cd /home/u481666576/tripledger
+            if [ "$MODE" = settle ]; then
+              $PHP artisan ledger:backup
+              $PHP artisan ledger:settle "$TRIPS"
+            else
+              $PHP artisan ledger:settle "$TRIPS" --check
+            fi

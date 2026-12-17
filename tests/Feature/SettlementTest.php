@@ -298,4 +298,36 @@ class SettlementTest extends TestCase
             $this->assertPlanClearsLedger();
         }
     }
+
+    public function test_finished_trips_can_be_settled_in_one_go(): void
+    {
+        $owner = User::factory()->create();
+        $trips = collect(['First', 'Second', 'Still going'])->map(function (string $name) use ($owner) {
+            $trip = $this->makeTrip($owner, ['name' => $name, 'status' => $name === 'Still going' ? 'ongoing' : 'completed']);
+            $this->addGuest($trip, 'Ravi');
+            $this->actingAs($owner)->post("/trips/{$trip->id}/expenses", [
+                'title' => 'Stay', 'amount' => 901, 'paid_by_member_id' => $this->organiser($trip)->id, 'split_type' => 'equal', 'expense_date' => '2024-02-01',
+            ])->assertSessionHasNoErrors();
+
+            return $trip;
+        });
+        [$first, $second, $ongoing] = $trips->pluck('id');
+
+        $this->artisan('ledger:settle', ['trips' => "$first,$second", '--check' => true])->assertSuccessful();
+        $this->assertSame(0, Settlement::count());
+
+        // One trip that is not finished holds back all of them
+        $this->artisan('ledger:settle', ['trips' => "$first,$ongoing"])->assertFailed();
+        $this->assertSame(0, Settlement::count());
+
+        $this->artisan('ledger:settle', ['trips' => "$first,$second"])->assertSuccessful();
+        $this->assertSame(['450.50', '450.50'], Settlement::where('status', 'paid')->pluck('paid_amount')->all());
+        $this->assertEquals([0, 0], app(SettlementEngine::class)->ledger($trips[0])->pluck('net')->all());
+
+        // It can be reversed on the site like any other payment
+        $payment = Settlement::where('trip_id', $first)->sole();
+        $this->actingAs($owner)->get("/trips/{$first}?tab=settlement")->assertOk();
+        $this->actingAs($owner)->patch("/settlements/{$payment->id}/reopen")->assertSessionHas('success');
+        $this->assertSame('pending', $payment->fresh()->status);
+    }
 }
