@@ -16,8 +16,11 @@ permissions:
 env:
   # Laravel lives outside the web root; only public/ is served.
   APP_DIR: /home/u481666576/tripledger
-  PUBLIC_DIR: /home/u481666576/domains/dodgerblue-wallaby-863716.hostingersite.com/public_html
-  SITE_URL: https://dodgerblue-wallaby-863716.hostingersite.com
+  PUBLIC_DIR: /home/u481666576/domains/abdulajij.in/public_html/trip
+  SITE_URL: https://trip.abdulajij.in
+  # The address before this one. It only forwards visitors to SITE_URL.
+  OLD_PUBLIC_DIR: /home/u481666576/domains/dodgerblue-wallaby-863716.hostingersite.com/public_html
+  OLD_SITE_URL: https://dodgerblue-wallaby-863716.hostingersite.com
 
 jobs:
   test:
@@ -69,7 +72,7 @@ jobs:
       # public_html needs an index.php that finds Laravel outside the web root.
       # Swapping it in before the upload means the stock file is never live.
       - name: Use the Hostinger front controller
-        run: sed "s#__APP_DIR__#${APP_DIR}#" deploy/public_html-index.php > public/index.php
+        run: sed -e "s#__APP_DIR__#${APP_DIR}#" -e "s#__HOST__#${SITE_URL#https://}#g" deploy/public_html-index.php > public/index.php
 
       - name: Show the maintenance page
         uses: appleboy/ssh-action@v1
@@ -126,8 +129,8 @@ jobs:
           key: ${{ secrets.HOSTINGER_SSH_KEY }}
           passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
           port: 65002
-          envs: APP_DIR,PUBLIC_DIR
-          script: bash "$APP_DIR/deploy/post-deploy.sh" "$APP_DIR" "$PUBLIC_DIR"
+          envs: APP_DIR,PUBLIC_DIR,SITE_URL
+          script: bash "$APP_DIR/deploy/post-deploy.sh" "$APP_DIR" "$PUBLIC_DIR" "$SITE_URL"
 
       # Also runs when a step above failed, so a bad deploy never leaves the
       # site stuck on the maintenance page.
@@ -158,3 +161,25 @@ jobs:
             echo "ok  $asset"
           done
           if [ "$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/.env")" = 200 ]; then echo "::error::.env is readable from the web"; exit 1; fi
+
+      # Last on purpose: the old address keeps serving the app until the new one
+      # has passed the checks above.
+      - name: Forward the old address
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.HOSTINGER_SSH_HOST }}
+          username: ${{ secrets.HOSTINGER_SSH_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
+          port: 65002
+          envs: PUBLIC_DIR,OLD_PUBLIC_DIR
+          script: cp "$PUBLIC_DIR/index.php" "$OLD_PUBLIC_DIR/index.php"
+
+      - name: Check the old address
+        run: |
+          for try in 1 2 3 4 5; do
+            to=$(curl -s -o /dev/null -w '%{redirect_url}' "$OLD_SITE_URL/login?from=old")
+            [ "$to" = "$SITE_URL/login?from=old" ] && { echo "ok  forwards to $to"; exit 0; }
+            sleep 10
+          done
+          echo "::error::The old address does not forward to the new one"; exit 1

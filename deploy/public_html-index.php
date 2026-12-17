@@ -2,12 +2,26 @@
 
 /*
  * Front controller for Hostinger, where Laravel lives outside public_html.
- * The deploy workflow fills in __APP_DIR__ and uploads this as index.php.
+ * The deploy workflow fills in __APP_DIR__ and __HOST__ and uploads this as
+ * index.php, to the live address and to the address the app had before.
  */
 
 use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
+
+// The app has one address. Links to an earlier one carry on to the same page.
+// A form sent to the old address has no session here, so that goes to the start.
+if (strtolower($_SERVER['HTTP_HOST'] ?? '') !== '__HOST__') {
+    $isPage = in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true);
+    $folder = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+    $path = $isPage ? substr($_SERVER['REQUEST_URI'] ?? '/', strlen($folder)) : '/';
+
+    // Not permanent: browsers would remember it after the next address change
+    header('Cache-Control: no-store');
+    header('Location: https://__HOST__/'.ltrim($path, '/'), true, $isPage ? 302 : 303);
+    exit;
+}
 
 $root = '__APP_DIR__';
 

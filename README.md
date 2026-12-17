@@ -74,6 +74,8 @@ Every push to `main` runs the tests and then deploys through `.github/workflows/
 /home/<user>/domains/<site>/public_html  contents of public/ with deploy/public_html-index.php as index.php
 ```
 
+The address is set at the top of the workflow. To move the app, point the new domain at an empty folder, wait until it has HTTPS, then set `PUBLIC_DIR` and `SITE_URL` to the new place and `OLD_PUBLIC_DIR` and `OLD_SITE_URL` to the previous one. The old address keeps working until the new one passes its checks, and then forwards to it.
+
 `deploy/post-deploy.sh` then backs up the database, runs migrations and rebuilds the caches. The workflow fails if the live site does not load its CSS and JavaScript.
 
 It needs these repository secrets: `HOSTINGER_SSH_HOST`, `HOSTINGER_SSH_USER`, `HOSTINGER_SSH_KEY`, and `HOSTINGER_SSH_KEY_PASSPHRASE` if the key has one.

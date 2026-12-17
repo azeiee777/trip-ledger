@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Runs on the Hostinger server after the files are uploaded.
-# Usage: post-deploy.sh <app dir> <public dir>
+# Usage: post-deploy.sh <app dir> <public dir> <site url>
 #
 # The workflow log is public, so nothing here prints configuration values.
 
@@ -9,6 +9,7 @@ set -euo pipefail
 
 APP_DIR="$1"
 PUBLIC_DIR="$2"
+SITE_URL="$3"
 
 # The command line may default to an older PHP than the website uses
 PHP=php
@@ -25,8 +26,9 @@ if [ ! -L public ]; then
     if [ -e public ]; then
         mv public "storage/app/private/old-public-$(date +%Y%m%d%H%M%S)"
     fi
-    ln -s "$PUBLIC_DIR" public
 fi
+# Replaces the link when the site has moved to another folder
+ln -sfn "$PUBLIC_DIR" public
 
 # A debug page shows source code and configuration to anyone who causes an error
 set_env() {
@@ -38,6 +40,10 @@ set_env() {
 }
 set_env APP_DEBUG false
 set_env APP_ENV production
+set_env APP_URL "$SITE_URL"
+# Cookies belong to this exact host. A fixed domain breaks sign-in after a move
+# and would share them with other sites under the same domain.
+set_env SESSION_DOMAIN null
 
 if grep -q '^APP_KEY=$' .env; then
     $PHP artisan key:generate --force
