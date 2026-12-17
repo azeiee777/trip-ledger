@@ -34,7 +34,7 @@ class ImportTrips extends Command
     public function handle(): int
     {
         $data = json_decode((string) file_get_contents($this->argument('file')), true, flags: JSON_THROW_ON_ERROR);
-        $owner = User::where('email', $data['owner_email'])->sole();
+        $owner = User::findOrFail($data['owner_id']);
 
         DB::beginTransaction();
 

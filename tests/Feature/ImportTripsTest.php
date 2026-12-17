@@ -50,7 +50,7 @@ class ImportTripsTest extends TestCase
     private function import(array $trips, array $options = [])
     {
         $file = tempnam(sys_get_temp_dir(), 'trips');
-        file_put_contents($file, json_encode(['owner_email' => 'asha@example.com', 'trips' => $trips]));
+        file_put_contents($file, json_encode(['owner_id' => $this->owner->id, 'trips' => $trips]));
 
         return $this->artisan('ledger:import', ['file' => $file, ...$options]);
     }
