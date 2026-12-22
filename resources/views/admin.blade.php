@@ -38,6 +38,7 @@
                     ['Confirmed email', $users['verified'].' of '.$users['total']],
                     ['Two-step sign-in on', $users['two_factor']],
                     ['People in address books', number_format($trips['people'])],
+                    ['Sample trips tried', number_format($trips['samples'])],
                     ['Trips ongoing / upcoming / done', ($trips['by_status']['ongoing'] ?? 0).' / '.($trips['by_status']['upcoming'] ?? 0).' / '.(($trips['by_status']['completed'] ?? 0) + ($trips['by_status']['archived'] ?? 0))],
                     ['Expenses in the last 30 days', number_format($money['expenses_month'])],
                     ['Expenses with a receipt', number_format($money['receipts'])],

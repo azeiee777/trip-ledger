@@ -1,5 +1,17 @@
 <x-app-layout :title="$trip->name" :breadcrumbs="['Trips' => route('trips.index')]">
     @include('trip::partials.header')
+    @if($trip->is_sample)
+        <x-ui.alert tone="info" class="mb-5 mt-4" title="This is a sample trip">
+            The people and expenses are made up. Try adding an expense, changing a split or recording a payment.
+            @if($isAdmin)
+                <x-slot:action>
+                    <form method="POST" action="{{ route('trips.destroy', $trip) }}" data-confirm="Delete the sample trip?" data-confirm-body="Its made-up people and expenses go with it." data-confirm-action="Delete sample">@csrf @method('DELETE')
+                        <button type="submit" class="btn btn-secondary btn-sm">Delete sample</button>
+                    </form>
+                </x-slot:action>
+            @endif
+        </x-ui.alert>
+    @endif
     @include('trip::tabs.'.$tab)
 
     @if($canAddExpense)

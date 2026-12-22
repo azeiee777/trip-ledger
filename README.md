@@ -57,6 +57,13 @@ Everybody is one row in `people`, whether or not they have an account. `trip_mem
 - Receipts (`Modules\Expense\Support\Receipts`) live on the private disk and are served only to people who can see the expense. Photos are shrunk in the browser first, which drops their location data. Replaced receipts are kept.
 - Migrations only add. Deploys back up the database, count the rows in every table before and after migrating, and stop if any table lost rows (`ledger:counts`).
 
+## Sharing and collaborating
+
+- The payment list, reminders and the invite link can be sent on WhatsApp (`App\Support\WhatsApp`); nothing is sent until the user taps send.
+- Expenses take comments from anyone on the trip who can see them.
+- An expense can be paid in another currency (`Modules\Core\Support\Currencies`). The server converts it to rupees at the rate entered, once, and only the rupee amount is used for shares and balances.
+- "Plan again" starts a new trip with an earlier trip's people. New accounts can try a sample trip (`Modules\Trip\Services\SampleTrip`), which is left out of the owner console and takes its made-up people with it when deleted.
+
 ## Owner console
 
 `/admin` shows sign-ups, activity, money tracked, backups and server health, as counts only. Set the account numbers that may open it in `.env`: `ADMIN_USER_IDS=2`.

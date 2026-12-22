@@ -122,8 +122,8 @@
                                     <form method="POST" action="{{ route('expenses.comments.store', $expense) }}" class="flex items-end gap-2">
                                         @csrf
                                         <label for="comment-{{ $expense->id }}" class="sr-only">Comment on {{ $expense->title }}</label>
-                                        <textarea id="comment-{{ $expense->id }}" name="body" rows="1" maxlength="1000" required placeholder="Ask about it or add a detail…" class="textarea min-h-[40px] flex-1 !py-2"></textarea>
-                                        <button type="submit" class="btn btn-secondary btn-sm !h-10">Send</button>
+                                        <textarea id="comment-{{ $expense->id }}" name="body" rows="1" maxlength="1000" required placeholder="Write a comment…" class="textarea min-h-[44px] flex-1 !py-2.5"></textarea>
+                                        <button type="submit" class="btn btn-secondary btn-sm !h-11">Send</button>
                                     </form>
                                 @endif
                             </div>

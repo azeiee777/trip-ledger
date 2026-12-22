@@ -14,6 +14,7 @@ Route::post('/trips/{trip}/verify-otp', [TripOtpController::class, 'verify'])->m
 Route::get('/trips/{trip}/guest', [TripController::class, 'guestShow'])->name('trips.guest');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::post('/trips/sample', [TripController::class, 'sample'])->middleware('throttle:5,1')->name('trips.sample');
     Route::resource('trips', TripController::class);
     Route::get('/trips/{trip}/invite/{token}', [TripController::class, 'joinViaInvite'])->middleware('throttle:20,1')->name('trips.join');
     Route::get('/trips/{trip}/export-pdf', [TripExportController::class, 'pdf'])->middleware('throttle:20,1')->name('trips.export-pdf');

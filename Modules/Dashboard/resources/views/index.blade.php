@@ -26,7 +26,11 @@ $next = $activeTrips->slice(1);
             <div class="relative max-w-md">
                 <h1 class="text-[34px] leading-tight !text-white sm:text-[44px]">{{ $greeting }}, {{ Str::before(auth()->user()->name, ' ') }}</h1>
                 <p class="mt-3 text-base">Create a trip, bring the people you travel with, and TripLedger keeps track of who paid and who owes.</p>
-                <a href="{{ route('trips.create') }}" class="btn btn-on-navy btn-lg mt-7"><x-ui.icon name="plus" :size="18" />Plan your first trip</a>
+                <div class="mt-7 flex flex-wrap justify-center gap-3">
+                    <a href="{{ route('trips.create') }}" class="btn btn-on-navy btn-lg"><x-ui.icon name="plus" :size="18" />Plan your first trip</a>
+                    <form method="POST" action="{{ route('trips.sample') }}">@csrf<button type="submit" class="btn btn-glass btn-lg"><x-ui.icon name="sparkles" :size="18" />Try a sample trip</button></form>
+                </div>
+                <p class="mt-4 text-[13px] text-white/70">The sample has four friends, six expenses and a payment plan. Delete it whenever you like.</p>
             </div>
         </section>
     @else

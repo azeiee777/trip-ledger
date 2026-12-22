@@ -16,6 +16,7 @@ use Modules\Member\Services\TripInviter;
 use Modules\Trip\Http\Requests\TripRequest;
 use Modules\Trip\Models\Trip;
 use Modules\Trip\Models\TripMember;
+use Modules\Trip\Services\SampleTrip;
 
 class TripController extends Controller
 {
@@ -170,12 +171,28 @@ class TripController extends Controller
         return redirect()->route('trips.show', $trip)->with('success', 'Trip updated.');
     }
 
-    public function destroy(Trip $trip)
+    public function destroy(Trip $trip, SampleTrip $samples)
     {
         $this->authorize('delete', $trip);
         $trip->delete();
 
+        if ($trip->is_sample) {
+            $samples->cleanUp($trip);
+        }
+
         return redirect()->route('trips.index')->with('success', "{$trip->name} deleted.");
+    }
+
+    /** One sample trip per account, to try everything out. */
+    public function sample(Request $request, SampleTrip $samples)
+    {
+        $user = $request->user();
+        $existing = Trip::where('user_id', $user->id)->where('is_sample', true)->first();
+        $trip = $existing ?? $samples->createFor($user);
+
+        return redirect()->route('trips.show', $trip)->with('success', $existing
+            ? 'Here is your sample trip.'
+            : 'Your sample trip is ready. Change anything you like, and delete it when you are done.');
     }
 
     public function joinViaInvite(Request $request, Trip $trip, string $token)

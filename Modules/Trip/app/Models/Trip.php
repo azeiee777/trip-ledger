@@ -41,7 +41,7 @@ class Trip extends Model
 
     protected $fillable = [
         'user_id', 'name', 'destination', 'description',
-        'trip_type', 'status', 'start_date', 'end_date', 'budget',
+        'trip_type', 'status', 'start_date', 'end_date', 'budget', 'is_sample',
         'cover_image', 'total_spend', 'member_count', 'invite_token',
     ];
 
@@ -53,6 +53,7 @@ class Trip extends Model
         'end_date' => 'date',
         'total_spend' => 'decimal:2',
         'budget' => 'decimal:2',
+        'is_sample' => 'boolean',
     ];
 
     protected static function boot(): void

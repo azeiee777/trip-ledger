@@ -128,9 +128,9 @@
         <aside class="card p-5">
             <h2 class="card-title">Invite link</h2>
             <p class="mt-1 text-slate-500">Anyone with this link can sign in and join the trip. Share it only with your group.</p>
-            <div class="mt-4 flex gap-2">
-                <button type="button" class="btn btn-secondary flex-1" data-copy="{{ route('trips.join', [$trip, $trip->invite_token]) }}"><x-ui.icon name="link" :size="16" /><span data-copy-label>Copy link</span></button>
-                <a href="{{ \App\Support\WhatsApp::link("Join {$trip->name} on TripLedger to see what you owe and add expenses: ".route('trips.join', [$trip, $trip->invite_token])) }}" target="_blank" rel="noopener" class="btn btn-secondary flex-1"><x-ui.icon name="send" :size="16" />WhatsApp</a>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button type="button" class="btn btn-secondary flex-1 basis-28" data-copy="{{ route('trips.join', [$trip, $trip->invite_token]) }}"><x-ui.icon name="link" :size="16" /><span data-copy-label>Copy link</span></button>
+                <a href="{{ \App\Support\WhatsApp::link("Join {$trip->name} on TripLedger to see what you owe and add expenses: ".route('trips.join', [$trip, $trip->invite_token])) }}" target="_blank" rel="noopener" class="btn btn-secondary flex-1 basis-28"><x-ui.icon name="send" :size="16" />WhatsApp</a>
                 <form method="POST" action="{{ route('trips.invite-link.reset', $trip) }}" data-confirm="Reset the invite link?" data-confirm-body="The current link stops working. People who already joined keep their access." data-confirm-action="Reset link">
                     @csrf
                     <button type="submit" class="btn btn-secondary btn-icon" aria-label="Reset invite link" title="Reset link"><x-ui.icon name="rotate-ccw" :size="16" /></button>

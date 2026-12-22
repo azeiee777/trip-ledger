@@ -36,20 +36,24 @@ class AdminController extends Controller
             'active_month' => DB::table('trip_audit_log')->where('created_at', '>=', $month)->whereNotNull('user_id')->distinct()->count('user_id'),
         ];
 
+        // Sample trips are made up, so they are left out of every figure
+        $real = fn ($query) => $query->whereHas('trip', fn ($t) => $t->where('is_sample', false));
+
         $trips = [
-            'total' => Trip::count(),
-            'new_month' => Trip::where('created_at', '>=', $month)->count(),
-            'by_status' => Trip::select('status', DB::raw('count(*) as n'))->groupBy('status')->pluck('n', 'status'),
+            'total' => Trip::where('is_sample', false)->count(),
+            'samples' => Trip::where('is_sample', true)->count(),
+            'new_month' => Trip::where('is_sample', false)->where('created_at', '>=', $month)->count(),
+            'by_status' => Trip::where('is_sample', false)->select('status', DB::raw('count(*) as n'))->groupBy('status')->pluck('n', 'status'),
             'people' => Person::count(),
         ];
 
         $money = [
-            'expenses' => Expense::count(),
-            'expenses_month' => Expense::where('created_at', '>=', $month)->count(),
-            'tracked' => (float) Expense::countable()->sum('amount'),
-            'receipts' => Expense::whereNotNull('receipt_image')->count(),
-            'payments' => Settlement::where('paid_amount', '>', 0)->count(),
-            'settled' => (float) Settlement::sum('paid_amount'),
+            'expenses' => Expense::tap($real)->count(),
+            'expenses_month' => Expense::tap($real)->where('created_at', '>=', $month)->count(),
+            'tracked' => (float) Expense::countable()->tap($real)->sum('amount'),
+            'receipts' => Expense::tap($real)->whereNotNull('receipt_image')->count(),
+            'payments' => Settlement::tap($real)->where('paid_amount', '>', 0)->count(),
+            'settled' => (float) Settlement::tap($real)->sum('paid_amount'),
         ];
 
         return view('admin', [

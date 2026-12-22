@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Support\WhatsApp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Modules\Core\Mail\PaymentReminderMail;
@@ -126,10 +127,10 @@ class ReminderAndBudgetTest extends TestCase
 
     public function test_whatsapp_numbers_are_normalised(): void
     {
-        $this->assertSame('919876543210', \App\Support\WhatsApp::number('+91 98765-43210'));
-        $this->assertSame('919876543210', \App\Support\WhatsApp::number('09876543210'));
-        $this->assertSame('447700900123', \App\Support\WhatsApp::number('+44 7700 900123'));
-        $this->assertNull(\App\Support\WhatsApp::number('12345'));
-        $this->assertSame('https://wa.me/?text=a%20b', \App\Support\WhatsApp::link('a b'));
+        $this->assertSame('919876543210', WhatsApp::number('+91 98765-43210'));
+        $this->assertSame('919876543210', WhatsApp::number('09876543210'));
+        $this->assertSame('447700900123', WhatsApp::number('+44 7700 900123'));
+        $this->assertNull(WhatsApp::number('12345'));
+        $this->assertSame('https://wa.me/?text=a%20b', WhatsApp::link('a b'));
     }
 }

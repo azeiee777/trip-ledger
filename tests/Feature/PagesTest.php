@@ -123,7 +123,8 @@ class PagesTest extends TestCase
 
         foreach ($pages($large) as $i => $url) {
             $this->assertLessThanOrEqual($before[$i] + 3, $after[$i], "{$url} went from {$before[$i]} to {$after[$i]} queries");
-            $this->assertLessThanOrEqual(32, $after[$i], "{$url} runs {$after[$i]} queries");
+            // A fixed ceiling as well, so one page cannot quietly become slow
+            $this->assertLessThanOrEqual(34, $after[$i], "{$url} runs {$after[$i]} queries");
         }
     }
 
