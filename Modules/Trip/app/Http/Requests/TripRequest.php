@@ -26,6 +26,7 @@ class TripRequest extends FormRequest
             'status' => ['required', Rule::in(array_keys(Trip::STATUSES))],
             'start_date' => ['nullable', 'date', 'after_or_equal:2000-01-01', 'before:2100-01-01'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date', 'before:2100-01-01'],
+            'budget' => ['nullable', 'numeric', 'decimal:0,2', 'min:1', 'max:9999999999.99'],
             ...($this->route('trip') ? [] : $this->peopleRules()),
         ];
     }
@@ -38,7 +39,10 @@ class TripRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['end_date.after_or_equal' => 'The end date cannot be before the start date.'];
+        return [
+            'end_date.after_or_equal' => 'The end date cannot be before the start date.',
+            'budget.decimal' => 'Use at most two decimal places.',
+        ];
     }
 
     public function attributes(): array

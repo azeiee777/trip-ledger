@@ -5,8 +5,11 @@ namespace Modules\Settlement\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Modules\Core\Mail\PaymentReminderMail;
 use Modules\Core\Services\AuditLogService;
 use Modules\Core\Services\SettlementEngine;
 use Modules\Core\Support\Money;
@@ -82,6 +85,39 @@ class SettlementController extends Controller
 
         return redirect()->route('trips.show', ['trip' => $trip, 'tab' => 'settlement'])
             ->with('success', 'The settlement plan is up to date.');
+    }
+
+    /** Emails the payer what they owe, at most once a day per payment. */
+    public function remind(Request $request, Settlement $settlement)
+    {
+        $this->authorize('remind', $settlement);
+        $settlement->load(['trip', 'payer.user', 'payer.person', 'receiver.user']);
+        $back = redirect()->route('trips.show', ['trip' => $settlement->trip_id, 'tab' => 'settlement']);
+        $email = $settlement->payerEmail();
+
+        if (! $email) {
+            return $back->with('error', "There is no email address for {$settlement->payer->display_name}. Add one on the People tab, or send them the trip link.");
+        }
+
+        if ($hours = $settlement->remindableIn()) {
+            return $back->with('error', "{$settlement->payer->display_name} was reminded recently. You can remind them again in {$hours} ".Str::plural('hour', $hours).'.');
+        }
+
+        Mail::to($email)->send(new PaymentReminderMail(
+            $settlement,
+            $request->user()->name,
+            route('trips.show', ['trip' => $settlement->trip_id, 'tab' => 'settlement']),
+        ));
+
+        $settlement->forceFill(['reminded_at' => now()])->save();
+        $this->auditLog->log($settlement->trip_id, $request->user()->id, 'payment_reminded', null, [
+            'settlement_id' => $settlement->id,
+            'payer' => $settlement->payer->display_name,
+            'receiver' => $settlement->receiver->display_name,
+            'amount' => $settlement->remaining_amount,
+        ]);
+
+        return $back->with('success', "Reminder sent to {$settlement->payer->display_name}.");
     }
 
     public function markPaid(Request $request, Settlement $settlement)

@@ -23,13 +23,14 @@ class Settlement extends Model
     protected $fillable = [
         'trip_id', 'payer_member_id', 'receiver_member_id',
         'amount', 'status', 'paid_amount', 'payment_method',
-        'payment_note', 'settled_at',
+        'payment_note', 'settled_at', 'reminded_at',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
         'paid_amount' => 'decimal:2',
         'settled_at' => 'datetime',
+        'reminded_at' => 'datetime',
     ];
 
     public function trip(): BelongsTo
@@ -68,5 +69,21 @@ class Settlement extends Model
             'tn' => 'TripLedger settlement',
             'cu' => 'INR',
         ], '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /** Where a reminder goes: the account's address, else the one they were invited with. */
+    public function payerEmail(): ?string
+    {
+        $payer = $this->payer;
+
+        return $payer?->user?->email ?: $payer?->invite_email ?: $payer?->person?->email;
+    }
+
+    /** Hours until the payer can be reminded again; one reminder a day at most. */
+    public function remindableIn(): int
+    {
+        return $this->reminded_at && $this->reminded_at->gt(now()->subDay())
+            ? (int) ceil(now()->diffInMinutes($this->reminded_at->copy()->addDay()) / 60)
+            : 0;
     }
 }

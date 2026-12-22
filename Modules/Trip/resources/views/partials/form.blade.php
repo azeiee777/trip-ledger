@@ -23,6 +23,9 @@
         <x-ui.input name="end_date" type="date" label="End date" :value="$trip->end_date?->format('Y-m-d')" :min="old('start_date', $trip->start_date?->format('Y-m-d'))" optional />
     </div>
 
+    <x-ui.input name="budget" type="number" label="Budget for the whole group" :value="$trip->budget" prefix="₹" inputmode="decimal" step="0.01" min="1" placeholder="50000"
+                hint="Everyone sees how much of it is spent. Leave empty for no budget." optional />
+
     <x-ui.select name="status" label="Status" :value="$trip->status" :options="array_map(fn ($s) => $s['label'], Trip::STATUSES)"
                  hint="Once a trip is completed or archived, only you can change its expenses." required />
     <x-ui.textarea name="description" label="Notes" :value="$trip->description" rows="3" maxlength="1000" placeholder="Anything the group should know" optional />

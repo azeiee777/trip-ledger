@@ -30,6 +30,7 @@
                                 <button type="button" class="max-w-full truncate rounded text-left font-medium text-slate-900" @click="open = ! open" :aria-expanded="open" title="Show details">{{ $expense->title }}</button>
                                 @unless($expense->isApproved())<x-ui.badge :tone="$status['tone']">{{ $status['label'] }}</x-ui.badge>@endunless
                                 @if($expense->isPersonal())<x-ui.badge><x-ui.icon name="lock" :size="11" />Personal</x-ui.badge>@endif
+                                @if($expense->receipt_image)<a href="{{ route('expenses.receipt', $expense) }}" target="_blank" rel="noopener" class="rounded text-slate-400 hover:text-accent-600" title="Open receipt" aria-label="Open the receipt for {{ $expense->title }}"><x-ui.icon name="paperclip" :size="15" /></a>@endif
                             </div>
                             <p class="truncate text-[13px] text-slate-500">
                                 @if($showTrip)<a href="{{ route('trips.show', ['trip' => $expense->trip, 'tab' => 'expenses']) }}" class="hover:text-slate-900 hover:underline">{{ $expense->trip->name }}</a><span class="sm:hidden"> · {{ $expense->expense_date->format('j M') }}</span>

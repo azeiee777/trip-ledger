@@ -7,6 +7,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use Modules\Core\Support\Money;
 use Modules\Expense\Models\Expense;
+use Modules\Expense\Support\Receipts;
 use Modules\Trip\Models\CarGroup;
 use Modules\Trip\Models\Trip;
 
@@ -43,6 +44,8 @@ class ExpenseRequest extends FormRequest
             'split_type' => ['required', Rule::in(array_keys(Expense::SPLIT_TYPES))],
             'car_group_id' => ['nullable', 'required_if:split_type,per_car', 'integer', $inThisTrip('car_groups')],
             'note' => ['nullable', 'string', 'max:500'],
+            'receipt' => Receipts::RULES,
+            'remove_receipt' => ['nullable', 'boolean'],
             'splits' => ['nullable', 'array'],
             'splits.*' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999.99'],
         ];
@@ -59,6 +62,9 @@ class ExpenseRequest extends FormRequest
             'splits.*.decimal' => 'Use at most two decimal places for each person.',
             'splits.*.numeric' => 'Each share must be a number.',
             'splits.*.min' => 'A share cannot be negative.',
+            'receipt.max' => 'The receipt can be at most 8 MB.',
+            'receipt.mimes' => 'Attach a photo (JPG, PNG, WebP or HEIC) or a PDF.',
+            'receipt.uploaded' => 'The receipt did not upload. Try a smaller photo.',
         ];
     }
 
@@ -148,7 +154,7 @@ class ExpenseRequest extends FormRequest
     public function expenseData(): array
     {
         return [
-            ...$this->safe()->except('splits'),
+            ...$this->safe()->except(['splits', 'receipt', 'remove_receipt']),
             'car_group_id' => $this->carGroup()?->id,
         ];
     }

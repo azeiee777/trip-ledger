@@ -100,4 +100,32 @@ $payerId = $expense?->paid_by_member_id ?? $members->firstWhere('user_id', auth(
     @endforeach
 
     <x-ui.textarea name="note" id="expense-note" label="Note" :value="$expense?->note" rows="2" maxlength="500" class="!min-h-[64px]" optional />
+
+    @php $receipt = $expense?->receipt_image; @endphp
+    <div x-data="receiptField(@js($receipt ? route('expenses.receipt', $expense) : null), @js($receipt && str_ends_with($receipt, '.pdf')))">
+        <span class="label">Receipt <span class="font-normal text-slate-400">(optional)</span></span>
+        <input type="file" name="receipt" id="expense-receipt" x-ref="file" accept="image/*,application/pdf" class="sr-only" @change="pick($event)">
+        <input type="hidden" name="remove_receipt" :value="removed ? 1 : 0" value="0">
+
+        <label for="expense-receipt" x-show="! hasNew && ! showsExisting" class="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-control border border-dashed border-slate-300 text-slate-600 transition-colors hover:border-accent-400 hover:bg-accent-50 hover:text-accent-700">
+            <x-ui.icon name="camera" :size="18" /><span>Add a photo of the bill</span>
+        </label>
+
+        <div x-show="hasNew || showsExisting" x-cloak class="flex items-center gap-3 rounded-control border border-line p-2 pr-3">
+            <a :href="showsExisting ? existing : null" target="_blank" rel="noopener" class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-500">
+                <template x-if="preview"><img :src="preview" alt="" class="size-full object-cover"></template>
+                <template x-if="! preview && showsExisting && ! existingIsPdf"><img :src="existing" alt="" class="size-full object-cover"></template>
+                <template x-if="! preview && (isPdf || (showsExisting && existingIsPdf) || (hasNew && ! isPdf))"><x-ui.icon name="file-text" :size="20" /></template>
+            </a>
+            <div class="min-w-0 flex-1">
+                <p class="truncate font-medium text-slate-900" x-text="hasNew ? name : 'Receipt attached'"></p>
+                <p class="text-[13px] text-slate-500" x-text="busy ? 'Making it smaller…' : (hasNew ? 'Uploads when you save' : '')"></p>
+                <a x-show="showsExisting" :href="existing" target="_blank" rel="noopener" class="link text-[13px]">Open</a>
+            </div>
+            <label for="expense-receipt" class="btn btn-ghost btn-sm">Change</label>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" @click="remove()" aria-label="Remove receipt"><x-ui.icon name="x" :size="16" /></button>
+        </div>
+        <p x-show="error" x-text="error" class="error" x-cloak></p>
+        @error('receipt')<p class="error">{{ $message }}</p>@enderror
+    </div>
 </div>

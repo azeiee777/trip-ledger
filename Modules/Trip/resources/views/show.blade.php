@@ -5,7 +5,7 @@
     @if($canAddExpense)
         <x-ui.dialog id="add-expense" variant="drawer" title="Add expense" :description="$trip->name"
                      :open="request()->boolean('add') || old('_form') === 'expense'">
-            <form method="POST" action="{{ route('trips.expenses.store', $trip) }}" class="flex min-h-0 flex-1 flex-col"
+            <form method="POST" action="{{ route('trips.expenses.store', $trip) }}" enctype="multipart/form-data" class="flex min-h-0 flex-1 flex-col"
                   @include('expense::partials.form-state', ['expense' => null, 'members' => $formMembers])>
                 @csrf
                 <input type="hidden" name="_form" value="expense">

@@ -7,7 +7,7 @@
             <x-ui.alert tone="danger" title="This expense was rejected" class="mb-5">{{ $expense->rejection_reason ?: 'No reason was given.' }} @unless($isAdmin) Change it and save to ask again.@endunless</x-ui.alert>
         @endif
 
-        <form method="POST" action="{{ route('expenses.update', $expense) }}" class="card" @include('expense::partials.form-state')>
+        <form method="POST" action="{{ route('expenses.update', $expense) }}" enctype="multipart/form-data" class="card" @include('expense::partials.form-state')>
             @csrf @method('PUT')
             <input type="hidden" name="_form" value="expense">
             <div class="p-5 sm:p-6">@include('expense::partials.form')</div>

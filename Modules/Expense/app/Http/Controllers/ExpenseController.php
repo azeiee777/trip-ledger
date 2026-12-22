@@ -15,6 +15,7 @@ use Modules\Core\Support\Csv;
 use Modules\Expense\Http\Requests\ExpenseRequest;
 use Modules\Expense\Models\Expense;
 use Modules\Expense\Support\ExpenseFilters;
+use Modules\Expense\Support\Receipts;
 use Modules\Trip\Models\Trip;
 use Modules\Trip\Models\TripMember;
 
@@ -24,6 +25,7 @@ class ExpenseController extends Controller
         private ExpenseSplitService $splitService,
         private SettlementEngine $engine,
         private AuditLogService $auditLog,
+        private Receipts $receipts,
     ) {}
 
     /** Every expense across the user's trips. */
@@ -98,6 +100,7 @@ class ExpenseController extends Controller
         try {
             $expense = $this->splitService->createWithSplits($trip, [
                 ...$request->expenseData(),
+                'receipt_image' => $request->hasFile('receipt') ? $this->receipts->store($request->file('receipt'), $trip) : null,
                 'trip_id' => $trip->id,
                 'created_by' => $request->user()->id,
                 'approval_status' => $approved ? 'approved' : 'pending_approval',
@@ -157,6 +160,13 @@ class ExpenseController extends Controller
         $trip = $expense->trip;
         $before = $expense->attributesToArray();
         $data = $request->expenseData();
+
+        if ($request->hasFile('receipt')) {
+            $data['receipt_image'] = $this->receipts->store($request->file('receipt'), $trip);
+        } elseif ($request->boolean('remove_receipt')) {
+            $data['receipt_image'] = null;
+        }
+
         $isAdmin = $trip->isManagedBy($request->user());
         $needsApproval = ! $isAdmin && $data['split_type'] !== 'personal';
 

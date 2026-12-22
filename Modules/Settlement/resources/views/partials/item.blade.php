@@ -37,6 +37,11 @@ $bag = "settlement{$s->id}";
             @if($s->upi_link && $s->payer->user_id === $user?->id)
                 <a href="{{ $s->upi_link }}" class="btn btn-secondary btn-sm" title="Opens a UPI app on your phone"><x-ui.icon name="smartphone" :size="15" />Pay with UPI</a>
             @endif
+            @can('remind', $s)
+                <form method="POST" action="{{ route('settlements.remind', $s) }}">@csrf
+                    <button type="submit" class="btn btn-ghost btn-sm" title="{{ $s->reminded_at ? 'Last reminded '.$s->reminded_at->diffForHumans() : 'Email '.$s->payer->display_name.' what they owe' }}"><x-ui.icon name="bell" :size="15" /><span class="max-sm:sr-only">Remind</span></button>
+                </form>
+            @endcan
             @can('pay', $s)
                 <button type="button" class="btn btn-primary btn-sm" data-dialog-open="pay-{{ $s->id }}">Record payment</button>
             @else

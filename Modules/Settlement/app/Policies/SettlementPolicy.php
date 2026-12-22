@@ -26,4 +26,17 @@ class SettlementPolicy
     {
         return $settlement->trip?->isManagedBy($user) ?? false;
     }
+
+    /** The person waiting for the money, or the organiser, can nudge the payer. */
+    public function remind(User $user, Settlement $settlement): bool
+    {
+        $trip = $settlement->trip;
+
+        if (! $trip || $settlement->status === 'paid' || $settlement->payer?->user_id === $user->id) {
+            return false;
+        }
+
+        return $trip->isManagedBy($user)
+            || ($settlement->receiver?->user_id === $user->id && $settlement->receiver->hasAccepted());
+    }
 }
