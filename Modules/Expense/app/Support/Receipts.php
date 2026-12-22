@@ -57,6 +57,13 @@ class Receipts
             return null;
         }
 
+        // Decoding needs about 4 bytes a pixel; very large images are kept as they are
+        $size = @getimagesize($source);
+
+        if (! $size || $size[0] * $size[1] > 24_000_000) {
+            return null;
+        }
+
         $image = @imagecreatefromstring((string) file_get_contents($source));
 
         if (! $image) {
