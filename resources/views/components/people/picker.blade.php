@@ -1,4 +1,4 @@
-@props(['people', 'bag' => 'default', 'id' => 'people'])
+@props(['people', 'bag' => 'default', 'id' => 'people', 'picked' => []])
 {{-- Pick known people or type new names. Submits people[] and new_people[]. --}}
 @php
 $bagErrors = $errors->getBag($bag);
@@ -10,7 +10,7 @@ $state = [
         'note' => $person->hasAccount() ? 'Has an account' : 'Travelled before',
         'invite' => (bool) $person->email,
     ])->values(),
-    'picked' => $failed ? array_map('intval', array_filter((array) old('people', []), 'is_numeric')) : [],
+    'picked' => $failed ? array_map('intval', array_filter((array) old('people', []), 'is_numeric')) : array_map('intval', $picked),
     'added' => $failed ? array_values(array_filter((array) old('new_people', []), 'is_string')) : [],
 ];
 $message = collect(['people', 'people.*', 'new_people', 'new_people.*'])->map(fn ($key) => $bagErrors->first($key))->first(fn ($text) => $text);

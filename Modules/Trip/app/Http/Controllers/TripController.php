@@ -67,10 +67,21 @@ class TripController extends Controller
 
     public function create(Request $request)
     {
-        return view('trip::create', [
-            'trip' => new Trip(['trip_type' => 'road_trip', 'status' => 'upcoming']),
-            'people' => Person::visibleTo($request->user())->others($request->user())->orderBy('name')->get(),
-        ]);
+        $user = $request->user();
+        $trip = new Trip(['trip_type' => 'road_trip', 'status' => 'upcoming']);
+        $people = Person::visibleTo($user)->others($user)->orderBy('name')->get();
+
+        // "Plan again": start from an earlier trip, with the same people
+        $from = $request->integer('from') ? Trip::visibleTo($user)->find($request->integer('from')) : null;
+        $picked = [];
+
+        if ($from) {
+            $trip->fill(['trip_type' => $from->trip_type, 'destination' => $from->destination, 'budget' => $from->budget]);
+            $picked = $from->members()->where('is_active', true)->whereNotNull('person_id')->pluck('person_id')
+                ->intersect($people->pluck('id'))->values()->all();
+        }
+
+        return view('trip::create', ['trip' => $trip, 'people' => $people, 'from' => $from, 'picked' => $picked]);
     }
 
     public function store(TripRequest $request, TripInviter $inviter)
@@ -312,7 +323,7 @@ class TripController extends Controller
     private function settlementsOf(Trip $trip)
     {
         return $trip->settlements()
-            ->with(['trip', 'payer.user', 'receiver.user'])
+            ->with(['trip', 'payer.user', 'payer.person', 'receiver.user'])
             ->orderByDesc('settled_at')->orderBy('id')
             ->get();
     }

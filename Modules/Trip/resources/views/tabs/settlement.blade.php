@@ -32,11 +32,18 @@ $ordered = $yours->concat($open->diff($yours));
             <h2 class="card-title">Who pays whom</h2>
             @if($open->isNotEmpty())<p class="card-note">{{ $open->count() }} {{ Str::plural('payment', $open->count()) }} left to settle everyone</p>@endif
         </div>
-        @if($isAdmin && $settlements->isNotEmpty() && ! $outdated)
-            <form method="POST" action="{{ route('trips.settlements.calculate', $trip) }}">@csrf
-                <button type="submit" class="btn btn-secondary btn-sm" title="Work the plan out again from the current expenses"><x-ui.icon name="refresh-cw" :size="15" />Recalculate</button>
-            </form>
-        @endif
+        <div class="flex flex-wrap items-center gap-2">
+            @if($open->isNotEmpty() && ! $outdated)
+                @php $planText = \Modules\Settlement\Support\ShareText::plan($trip, $settlements); @endphp
+                <a href="{{ \App\Support\WhatsApp::link($planText) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" title="Send the list to your group on WhatsApp"><x-ui.icon name="send" :size="15" />Share on WhatsApp</a>
+                <button type="button" class="btn btn-ghost btn-sm" data-copy="{{ $planText }}" title="Copy the list as text"><x-ui.icon name="copy" :size="15" /><span data-copy-label class="max-sm:sr-only">Copy</span></button>
+            @endif
+            @if($isAdmin && $settlements->isNotEmpty() && ! $outdated)
+                <form method="POST" action="{{ route('trips.settlements.calculate', $trip) }}">@csrf
+                    <button type="submit" class="btn btn-secondary btn-sm" title="Work the plan out again from the current expenses"><x-ui.icon name="refresh-cw" :size="15" /><span class="max-sm:sr-only">Recalculate</span></button>
+                </form>
+            @endif
+        </div>
     </div>
     @if($ordered->isNotEmpty())
         <ul class="divide-y divide-line-soft">@foreach($ordered as $settlement)@include('settlement::partials.item')@endforeach</ul>

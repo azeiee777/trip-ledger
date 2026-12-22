@@ -108,4 +108,28 @@ class ReminderAndBudgetTest extends TestCase
         $this->assertNull($this->trip->fresh()->budget);
         $this->get(route('trips.show', $this->trip))->assertDontSee('% used');
     }
+
+    public function test_settle_ups_and_reminders_can_be_shared_on_whatsapp(): void
+    {
+        $this->payerUser->forceFill(['phone' => '98765 43210'])->save();
+        $page = $this->actingAs($this->owner)->get(route('trips.show', ['trip' => $this->trip, 'tab' => 'settlement']));
+
+        $page->assertSee('Share on WhatsApp');
+        $page->assertSee('https://wa.me/?text='.rawurlencode("*{$this->trip->name}*: who pays whom"), false);
+        $page->assertSee('https://wa.me/919876543210?text='.rawurlencode('Hi Bela, a reminder from '.$this->trip->name.': you owe Asha ₹500.00.'), false);
+        $page->assertSee(rawurlencode('UPI: asha@okbank'), false);
+
+        // The payer is not offered a reminder to themselves
+        $this->actingAs($this->payerUser)->get(route('trips.show', ['trip' => $this->trip, 'tab' => 'settlement']))
+            ->assertDontSee('https://wa.me/919876543210', false);
+    }
+
+    public function test_whatsapp_numbers_are_normalised(): void
+    {
+        $this->assertSame('919876543210', \App\Support\WhatsApp::number('+91 98765-43210'));
+        $this->assertSame('919876543210', \App\Support\WhatsApp::number('09876543210'));
+        $this->assertSame('447700900123', \App\Support\WhatsApp::number('+44 7700 900123'));
+        $this->assertNull(\App\Support\WhatsApp::number('12345'));
+        $this->assertSame('https://wa.me/?text=a%20b', \App\Support\WhatsApp::link('a b'));
+    }
 }

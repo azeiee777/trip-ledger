@@ -87,7 +87,7 @@ class PersonLedger
 
         return Settlement::where('status', '!=', 'paid')
             ->where(fn ($q) => $q->whereIn('payer_member_id', $mine)->orWhereIn('receiver_member_id', $mine))
-            ->with(['trip', 'payer.user', 'receiver.user'])
+            ->with(['trip', 'payer.user', 'payer.person', 'receiver.user'])
             ->orderBy('id')
             ->get()
             ->each(function (Settlement $s) use ($mine) {

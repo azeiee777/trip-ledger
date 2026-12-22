@@ -79,6 +79,14 @@ class Settlement extends Model
         return $payer?->user?->email ?: $payer?->invite_email ?: $payer?->person?->email;
     }
 
+    /** A phone number for the payer, from their account, trip entry or address book. */
+    public function payerPhone(): ?string
+    {
+        $payer = $this->payer;
+
+        return $payer?->user?->phone ?: $payer?->guest_phone ?: $payer?->person?->phone;
+    }
+
     /** Hours until the payer can be reminded again; one reminder a day at most. */
     public function remindableIn(): int
     {

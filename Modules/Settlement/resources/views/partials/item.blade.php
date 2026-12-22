@@ -38,9 +38,12 @@ $bag = "settlement{$s->id}";
                 <a href="{{ $s->upi_link }}" class="btn btn-secondary btn-sm" title="Opens a UPI app on your phone"><x-ui.icon name="smartphone" :size="15" />Pay with UPI</a>
             @endif
             @can('remind', $s)
+                <a href="{{ \App\Support\WhatsApp::link(\Modules\Settlement\Support\ShareText::reminder($s), $s->payerPhone()) }}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" title="Send {{ $s->payer->display_name }} a reminder on WhatsApp" aria-label="Remind {{ $s->payer->display_name }} on WhatsApp"><x-ui.icon name="send" :size="15" /><span class="max-sm:sr-only">WhatsApp</span></a>
+                @if($s->payerEmail())
                 <form method="POST" action="{{ route('settlements.remind', $s) }}">@csrf
-                    <button type="submit" class="btn btn-ghost btn-sm" title="{{ $s->reminded_at ? 'Last reminded '.$s->reminded_at->diffForHumans() : 'Email '.$s->payer->display_name.' what they owe' }}"><x-ui.icon name="bell" :size="15" /><span class="max-sm:sr-only">Remind</span></button>
+                    <button type="submit" class="btn btn-ghost btn-sm" title="{{ $s->reminded_at ? 'Last emailed '.$s->reminded_at->diffForHumans() : 'Email '.$s->payer->display_name.' what they owe' }}" aria-label="Email {{ $s->payer->display_name }} a reminder"><x-ui.icon name="mail" :size="15" /><span class="max-sm:sr-only">Email</span></button>
                 </form>
+                @endif
             @endcan
             @can('pay', $s)
                 <button type="button" class="btn btn-primary btn-sm" data-dialog-open="pay-{{ $s->id }}">Record payment</button>

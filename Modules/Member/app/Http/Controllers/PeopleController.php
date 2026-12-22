@@ -177,7 +177,7 @@ class PeopleController extends Controller
         $outcome = DB::transaction(function () use ($user, $person, $validated, $auditLog) {
             $ids = $this->ledger->of($person, $user)->due->pluck('id');
             $rows = Settlement::whereIn('id', $ids)->where('status', '!=', 'paid')->lockForUpdate()
-                ->with(['trip', 'payer.user', 'receiver.user'])->get();
+                ->with(['trip', 'payer.user', 'payer.person', 'receiver.user'])->get();
 
             $owedToUser = $rows->filter(fn (Settlement $s) => $s->payer->person_id === $person->id);
             $net = $owedToUser->sum(fn ($s) => Money::toMinor($s->remaining_amount))

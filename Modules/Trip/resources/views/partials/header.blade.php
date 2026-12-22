@@ -19,6 +19,7 @@
                     @endif
                     @if($isAdmin)<a href="{{ route('trips.edit', $trip) }}" class="btn btn-glass btn-icon" aria-label="Edit trip" title="Edit trip"><x-ui.icon name="pencil" :size="17" /></a>@endif
                     <button type="button" class="btn btn-glass btn-icon" data-dialog-open="export-trip" aria-label="Download a report or statement" title="Download"><x-ui.icon name="download" :size="17" /></button>
+                    @auth<a href="{{ route('trips.create', ['from' => $trip->id]) }}" class="btn btn-glass btn-icon" aria-label="Plan a new trip with the same people" title="Plan again with the same people"><x-ui.icon name="copy" :size="17" /></a>@endauth
                 </div>
             </div>
         </div>

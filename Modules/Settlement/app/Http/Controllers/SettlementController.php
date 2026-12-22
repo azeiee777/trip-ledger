@@ -48,7 +48,7 @@ class SettlementController extends Controller
             ->where(fn ($q) => $q
                 ->whereIn('payer_member_id', $memberships->pluck('id'))
                 ->orWhereIn('receiver_member_id', $memberships->pluck('id')))
-            ->with(['trip', 'payer.user', 'receiver.user'])
+            ->with(['trip', 'payer.user', 'payer.person', 'receiver.user'])
             ->orderByDesc('settled_at')
             ->orderByDesc('id')
             ->get();
