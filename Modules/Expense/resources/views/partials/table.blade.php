@@ -20,7 +20,7 @@
             $canReview = $expense->isPendingApproval() && auth()->user()->can('review', $expense);
             $payer = $expense->paidByMember?->display_name ?? 'Unknown';
         @endphp
-        <tbody x-data="{ open: false }" class="border-b border-line-soft last:border-b-0">
+        <tbody x-data="{ open: {{ (int) request('open') === $expense->id ? 'true' : 'false' }} }" id="expense-{{ $expense->id }}" class="scroll-mt-24 border-b border-line-soft last:border-b-0">
             <tr class="row-hover cursor-pointer" @click="if (! $event.target.closest('a, button, form, dialog')) open = ! open">
                 <td class="max-w-0 w-full sm:min-w-[220px]">
                     <div class="flex items-center gap-3">
@@ -30,6 +30,7 @@
                                 <button type="button" class="max-w-full truncate rounded text-left font-medium text-slate-900" @click="open = ! open" :aria-expanded="open" title="Show details">{{ $expense->title }}</button>
                                 @unless($expense->isApproved())<x-ui.badge :tone="$status['tone']">{{ $status['label'] }}</x-ui.badge>@endunless
                                 @if($expense->isPersonal())<x-ui.badge><x-ui.icon name="lock" :size="11" />Personal</x-ui.badge>@endif
+                                @if($expense->comments->isNotEmpty())<button type="button" @click="open = true" class="inline-flex items-center gap-1 rounded text-[12px] font-medium text-slate-500 hover:text-accent-600" title="{{ $expense->comments->count() }} {{ Str::plural('comment', $expense->comments->count()) }}"><x-ui.icon name="message-circle" :size="14" />{{ $expense->comments->count() }}</button>@endif
                                 @if($expense->receipt_image)<a href="{{ route('expenses.receipt', $expense) }}" target="_blank" rel="noopener" class="rounded text-slate-400 hover:text-accent-600" title="Open receipt" aria-label="Open the receipt for {{ $expense->title }}"><x-ui.icon name="paperclip" :size="15" /></a>@endif
                             </div>
                             <p class="truncate text-[13px] text-slate-500">
@@ -95,6 +96,38 @@
                                 <div class="flex gap-3"><dt class="w-28 shrink-0 text-slate-500">{{ $label }}</dt><dd class="min-w-0 text-slate-900 [overflow-wrap:anywhere]">{{ $value }}</dd></div>
                             @endforeach
                         </dl>
+                        @php $canComment = auth()->user()->can('comment', $expense); @endphp
+                        @if($expense->comments->isNotEmpty() || $canComment)
+                            <div class="border-t border-line pt-4 sm:col-span-2">
+                                <p class="mb-2 text-[13px] font-medium text-slate-500">Comments</p>
+                                @if($expense->comments->isNotEmpty())
+                                    <ul class="mb-3 space-y-3">
+                                        @foreach($expense->comments as $comment)
+                                            <li class="flex gap-2.5">
+                                                <x-ui.avatar :name="$comment->user?->name ?? 'Former member'" :size="26" />
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="text-[13px]"><span class="font-medium text-slate-900">{{ $comment->user?->name ?? 'Former member' }}</span> <span class="text-slate-400">· {{ $comment->created_at->diffForHumans() }}</span></p>
+                                                    <p class="whitespace-pre-line text-slate-700 [overflow-wrap:anywhere]">{{ $comment->body }}</p>
+                                                </div>
+                                                @if($comment->user_id === auth()->id() || $expense->trip?->isManagedBy(auth()->user()))
+                                                    <form method="POST" action="{{ route('expenses.comments.destroy', $comment) }}" data-confirm="Remove this comment?" data-confirm-body="It is removed for everyone on the trip." data-confirm-action="Remove">@csrf @method('DELETE')
+                                                        <button type="submit" class="btn btn-ghost btn-icon btn-sm text-slate-400" aria-label="Remove comment"><x-ui.icon name="x" :size="14" /></button>
+                                                    </form>
+                                                @endif
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                                @if($canComment)
+                                    <form method="POST" action="{{ route('expenses.comments.store', $expense) }}" class="flex items-end gap-2">
+                                        @csrf
+                                        <label for="comment-{{ $expense->id }}" class="sr-only">Comment on {{ $expense->title }}</label>
+                                        <textarea id="comment-{{ $expense->id }}" name="body" rows="1" maxlength="1000" required placeholder="Ask about it or add a detail…" class="textarea min-h-[40px] flex-1 !py-2"></textarea>
+                                        <button type="submit" class="btn btn-secondary btn-sm !h-10">Send</button>
+                                    </form>
+                                @endif
+                            </div>
+                        @endif
                     </div>
                 </div></div></td>
             </tr>

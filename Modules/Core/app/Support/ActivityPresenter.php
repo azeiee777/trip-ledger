@@ -33,6 +33,7 @@ final class ActivityPresenter
         'payment_recorded' => ['banknote', 'recorded a payment from {payer} to {receiver}'],
         'payment_reversed' => ['undo-2', 'reversed the payment from {payer} to {receiver}'],
         'payment_reminded' => ['bell', 'reminded {payer} to pay {receiver}'],
+        'comment_added' => ['message-circle', 'commented on {title}'],
     ];
 
     /**

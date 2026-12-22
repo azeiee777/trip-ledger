@@ -116,4 +116,9 @@ class Expense extends Model
     {
         return $this->split_type === 'personal';
     }
+
+    public function comments()
+    {
+        return $this->hasMany(ExpenseComment::class)->oldest();
+    }
 }

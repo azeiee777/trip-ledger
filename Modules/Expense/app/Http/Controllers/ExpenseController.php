@@ -37,7 +37,7 @@ class ExpenseController extends Controller
         $matching = fn () => $filters->apply(Expense::visibleTo($user), $user);
 
         $expenses = $filters->order($matching())
-            ->with(['trip', 'category', 'paidByMember.user', 'splits.member.user', 'carGroup', 'createdBy'])
+            ->with(['trip', 'category', 'paidByMember.user', 'splits.member.user', 'carGroup', 'createdBy', 'comments.user'])
             ->paginate(config('ledger.per_page'))
             ->withQueryString();
 

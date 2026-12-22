@@ -34,4 +34,25 @@ class ExpensePolicy
     {
         return $expense->trip?->isManagedBy($user) ?? false;
     }
+
+    /** Anyone on the trip who can see the expense can talk about it. */
+    public function comment(User $user, Expense $expense): bool
+    {
+        $trip = $expense->trip;
+
+        if (! $trip) {
+            return false;
+        }
+
+        if ($trip->isManagedBy($user)) {
+            return true;
+        }
+
+        // Personal expenses are visible only to whoever added them (and the organiser)
+        if ($expense->split_type === 'personal' && $expense->created_by !== $user->id) {
+            return false;
+        }
+
+        return $trip->membershipOf($user) !== null;
+    }
 }

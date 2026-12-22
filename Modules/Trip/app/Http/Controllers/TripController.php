@@ -265,7 +265,7 @@ class TripController extends Controller
             'allMembers' => $trip->members()->with('user')->orderBy('id')->get(),
             'categories' => Category::orderBy('name')->get(),
             'expenses' => $filters->order($matching())
-                ->with(['trip', 'category', 'paidByMember.user', 'splits.member.user', 'carGroup', 'createdBy'])
+                ->with(['trip', 'category', 'paidByMember.user', 'splits.member.user', 'carGroup', 'createdBy', 'comments.user'])
                 ->paginate(config('ledger.per_page'))
                 ->withQueryString(),
         ];
