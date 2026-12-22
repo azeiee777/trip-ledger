@@ -41,7 +41,7 @@
                 </td>
                 <td class="tnum hidden whitespace-nowrap sm:table-cell">{{ $expense->expense_date->format('j M Y') }}</td>
                 <td class="hidden md:table-cell"><span class="flex items-center gap-2 whitespace-nowrap"><x-ui.avatar :name="$payer" :size="24" />{{ $payer }}</span></td>
-                <td class="num"><x-ui.money :value="$expense->amount" @class(['font-medium', 'text-slate-900' => $expense->isApproved(), 'text-slate-500' => $expense->isPendingApproval(), 'text-slate-400 line-through' => $expense->approval_status === 'rejected']) /></td>
+                <td class="num"><x-ui.money :value="$expense->amount" @class(['font-medium', 'text-slate-900' => $expense->isApproved(), 'text-slate-500' => $expense->isPendingApproval(), 'text-slate-400 line-through' => $expense->approval_status === 'rejected']) />@if($expense->currency)<span class="tnum block text-[12px] text-slate-400" title="Paid in {{ $expense->currency }} at ₹{{ (float) $expense->exchange_rate }}">{{ \Modules\Core\Support\Currencies::format($expense->original_amount, $expense->currency) }}</span>@endif</td>
                 <td class="!pl-0">
                     <div class="flex items-center justify-end gap-1">
                         @if($canReview)

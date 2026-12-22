@@ -60,7 +60,7 @@ class ExpenseController extends Controller
             ->with(['trip', 'category', 'paidByMember.user', 'splits.member.user']);
 
         return Csv::download('tripledger-expenses-'.now()->format('Y-m-d').'.csv', (function () use ($expenses) {
-            yield ['Date', 'Trip', 'Expense', 'Category', 'Paid by', 'Amount (INR)', 'Split', 'Split between', 'Status', 'Note'];
+            yield ['Date', 'Trip', 'Expense', 'Category', 'Paid by', 'Amount (INR)', 'Split', 'Split between', 'Status', 'Note', 'Paid in', 'Rate (INR)'];
 
             foreach ($expenses->lazy(200) as $expense) {
                 yield [
@@ -74,6 +74,8 @@ class ExpenseController extends Controller
                     $expense->splits->where('is_excluded', false)->map(fn ($s) => $s->member?->display_name.' '.$s->share_amount)->implode('; '),
                     Expense::STATUSES[$expense->approval_status]['label'] ?? $expense->approval_status,
                     $expense->note,
+                    $expense->currency ? $expense->currency.' '.$expense->original_amount : null,
+                    $expense->exchange_rate ? (float) $expense->exchange_rate : null,
                 ];
             }
         })());

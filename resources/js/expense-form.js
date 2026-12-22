@@ -6,7 +6,34 @@ import { allocate, format, toInput, toMinor } from './money';
  */
 export default (config) => ({
     amount: config.amount ?? '',
+    currency: config.currency ?? 'INR',
+    original: config.original ?? '',
+    rate: config.rate ? String(parseFloat(config.rate)) : '',
     type: config.type ?? 'equal',
+
+    init() {
+        ['currency', 'original', 'rate'].forEach((field) => this.$watch(field, () => this.convert()));
+    },
+
+    /** Paid abroad: the rupee amount follows the foreign amount and the rate. */
+    convert() {
+        if (this.currency === 'INR') {
+            return;
+        }
+
+        const paise = Math.round(toMinor(this.original) * (parseFloat(this.rate) || 0));
+        this.amount = paise > 0 ? toInput(paise) : '';
+    },
+
+    get conversion() {
+        const rate = parseFloat(this.rate);
+
+        if (this.currency === 'INR' || !(toMinor(this.original) > 0) || !(rate > 0)) {
+            return 'Shares and balances are kept in rupees.';
+        }
+
+        return `${toInput(toMinor(this.original))} ${this.currency} × ₹${rate} = ${format(toMinor(this.amount))}. Shares and balances are kept in rupees.`;
+    },
     carGroup: config.carGroup ?? '',
     people: config.people, // { id, name, included, custom, percent }
     cars: config.cars, // { id, name, members: [id] }

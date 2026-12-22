@@ -6,15 +6,38 @@ $payerId = $expense?->paid_by_member_id ?? $members->firstWhere('user_id', auth(
 @endphp
 <div class="space-y-5">
     <div class="grid grid-cols-[minmax(0,1fr)_152px] gap-3 sm:grid-cols-[minmax(0,1fr)_170px] sm:gap-5">
-        <x-ui.field name="amount" id="expense-amount" label="Amount" required>
+        <div class="min-w-0">
+            <div class="mb-1.5 flex items-center justify-between gap-2">
+                <label for="expense-amount" class="text-[13px] font-medium text-slate-700"><span x-text="currency === 'INR' ? 'Amount' : 'In rupees'">Amount</span><span class="text-danger-600" aria-hidden="true"> *</span></label>
+                <label for="expense-currency" class="sr-only">Currency</label>
+                <select id="expense-currency" name="currency" x-model="currency" class="-my-1 h-7 max-w-[92px] cursor-pointer rounded-md border-0 bg-transparent py-0 pl-1.5 pr-6 text-right text-[13px] font-medium text-accent-600 hover:bg-accent-50 focus:outline-none focus:ring-2 focus:ring-accent-600/30" title="Currency it was paid in">
+                    @foreach(\Modules\Core\Support\Currencies::codes() as $code)<option value="{{ $code }}">{{ $code }}</option>@endforeach
+                </select>
+            </div>
             <div class="relative">
                 <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-lg text-slate-400" aria-hidden="true">₹</span>
                 <input id="expense-amount" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="9999999.99" required x-model="amount" placeholder="0.00" data-autofocus
+                       :readonly="currency !== 'INR'" :tabindex="currency !== 'INR' ? -1 : null"
                        @error('amount') aria-invalid="true" aria-describedby="expense-amount-error" @enderror
-                       @class(['input no-spin tnum !h-12 pl-9 !text-xl font-semibold', 'is-invalid' => $errors->has('amount')])>
+                       @class(['input no-spin tnum !h-12 pl-9 !text-xl font-semibold read-only:bg-slate-50 read-only:text-slate-600', 'is-invalid' => $errors->has('amount')])>
             </div>
-        </x-ui.field>
+            @error('amount')<p class="error" id="expense-amount-error">{{ $message }}</p>@enderror
+        </div>
         <x-ui.input name="expense_date" id="expense-date" type="date" label="Date" class="!h-12" :value="$expense?->expense_date?->format('Y-m-d') ?? LocalTime::today()" required />
+    </div>
+
+    <div x-show="currency !== 'INR'" x-cloak class="grid grid-cols-2 gap-3 rounded-card bg-slate-50 p-3.5 sm:gap-5">
+        <x-ui.field name="original_amount" id="expense-original" required>
+            <label for="expense-original" class="label">Amount in <span x-text="currency"></span><span class="text-danger-600" aria-hidden="true"> *</span></label>
+            <input id="expense-original" name="original_amount" type="number" inputmode="decimal" step="0.01" min="0.01" x-model="original" placeholder="0.00"
+                   :required="currency !== 'INR'" @class(['input no-spin tnum font-semibold', 'is-invalid' => $errors->has('original_amount')])>
+        </x-ui.field>
+        <x-ui.field name="exchange_rate" id="expense-rate">
+            <label for="expense-rate" class="label">₹ for 1 <span x-text="currency"></span><span class="text-danger-600" aria-hidden="true"> *</span></label>
+            <input id="expense-rate" name="exchange_rate" type="number" inputmode="decimal" step="0.000001" min="0.000001" x-model="rate" placeholder="83.50"
+                   :required="currency !== 'INR'" @class(['input no-spin tnum', 'is-invalid' => $errors->has('exchange_rate')])>
+        </x-ui.field>
+        <p class="col-span-2 -mt-1 text-[13px] text-slate-500" x-text="conversion"></p>
     </div>
 
     <x-ui.input name="title" id="expense-title" label="What was it for?" :value="$expense?->title" placeholder="Dinner at the dhaba" maxlength="255" required />

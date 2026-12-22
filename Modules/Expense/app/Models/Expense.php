@@ -35,13 +35,15 @@ class Expense extends Model
 
     protected $fillable = [
         'trip_id', 'paid_by_member_id', 'category_id', 'car_group_id',
-        'title', 'amount', 'split_type', 'note', 'receipt_image',
+        'title', 'amount', 'currency', 'original_amount', 'exchange_rate', 'split_type', 'note', 'receipt_image',
         'expense_date', 'created_by',
         'approval_status', 'approved_by', 'approved_at', 'rejection_reason',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'original_amount' => 'decimal:2',
+        'exchange_rate' => 'decimal:6',
         'expense_date' => 'date',
         'approved_at' => 'datetime',
     ];

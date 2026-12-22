@@ -5,6 +5,7 @@ namespace Modules\Expense\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Modules\Core\Support\Currencies;
 use Modules\Core\Support\Money;
 use Modules\Expense\Models\Expense;
 use Modules\Expense\Support\Receipts;
@@ -31,6 +32,28 @@ class ExpenseRequest extends FormRequest
         return $this->route('expense');
     }
 
+    /**
+     * Paid in another currency: the rupee amount is worked out here, from the
+     * amount and the rate, so it never depends on what the browser sent.
+     */
+    protected function prepareForValidation(): void
+    {
+        $currency = strtoupper((string) $this->input('currency', 'INR'));
+
+        if ($currency === '' || $currency === 'INR') {
+            $this->merge(['currency' => null, 'original_amount' => null, 'exchange_rate' => null]);
+
+            return;
+        }
+
+        $this->merge(['currency' => $currency]);
+
+        if (is_numeric($this->input('original_amount')) && is_numeric($this->input('exchange_rate'))
+            && $this->input('original_amount') > 0 && $this->input('exchange_rate') > 0) {
+            $this->merge(['amount' => Currencies::toRupees($this->input('original_amount'), $this->input('exchange_rate'))]);
+        }
+    }
+
     public function rules(): array
     {
         $inThisTrip = fn (string $table) => Rule::exists($table, 'id')->where('trip_id', $this->trip()->id);
@@ -45,6 +68,9 @@ class ExpenseRequest extends FormRequest
             'car_group_id' => ['nullable', 'required_if:split_type,per_car', 'integer', $inThisTrip('car_groups')],
             'note' => ['nullable', 'string', 'max:500'],
             'receipt' => Receipts::RULES,
+            'currency' => ['nullable', Rule::in(Currencies::codes())],
+            'original_amount' => ['nullable', 'required_with:currency', 'numeric', 'decimal:0,2', 'min:0.01', 'max:999999999999.99'],
+            'exchange_rate' => ['nullable', 'required_with:currency', 'numeric', 'decimal:0,6', 'min:0.000001', 'max:99999999'],
             'remove_receipt' => ['nullable', 'boolean'],
             'splits' => ['nullable', 'array'],
             'splits.*' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999.99'],
@@ -63,6 +89,9 @@ class ExpenseRequest extends FormRequest
             'splits.*.numeric' => 'Each share must be a number.',
             'splits.*.min' => 'A share cannot be negative.',
             'receipt.max' => 'The receipt can be at most 8 MB.',
+            'original_amount.required_with' => 'Enter the amount in the currency you paid in.',
+            'exchange_rate.required_with' => 'Enter how many rupees one unit of that currency cost.',
+            'exchange_rate.decimal' => 'Use at most six decimal places for the rate.',
             'receipt.mimes' => 'Attach a photo (JPG, PNG, WebP or HEIC) or a PDF.',
             'receipt.uploaded' => 'The receipt did not upload. Try a smaller photo.',
         ];
@@ -75,6 +104,8 @@ class ExpenseRequest extends FormRequest
             'paid_by_member_id' => 'paid by',
             'category_id' => 'category',
             'car_group_id' => 'car group',
+            'original_amount' => 'amount',
+            'exchange_rate' => 'rate',
         ];
     }
 
