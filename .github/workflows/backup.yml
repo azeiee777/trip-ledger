@@ -1,0 +1,34 @@
+name: Nightly backup
+
+# The host does not let us add a cron job over SSH, so GitHub starts the
+# backup every night instead. The dump stays on the server, outside the web
+# root; nothing from it is downloaded or printed here, because this log is public.
+on:
+  schedule:
+    - cron: '0 21 * * *'   # 02:30 in India
+  workflow_dispatch:
+
+concurrency:
+  group: hostinger
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Back up the database
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.HOSTINGER_SSH_HOST }}
+          username: ${{ secrets.HOSTINGER_SSH_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
+          port: 65002
+          timeout: 60s
+          command_timeout: 10m
+          script: |
+            PHP=php; [ -x /opt/alt/php84/usr/bin/php ] && PHP=/opt/alt/php84/usr/bin/php
+            cd /home/u481666576/tripledger && $PHP artisan ledger:backup
