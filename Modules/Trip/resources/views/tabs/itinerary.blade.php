@@ -108,7 +108,7 @@ $config = [
                             @foreach(TripStop::TYPES as $key => $type)<option value="{{ $key }}">{{ $type['label'] }}</option>@endforeach
                         </select>
                     </x-ui.field>
-                    <div class="grid grid-cols-2 gap-5">
+                    <div class="grid grid-cols-1 gap-5 min-[360px]:grid-cols-2">
                         <x-ui.field name="visit_date" id="stop-date" label="Date" bag="stop" optional><input id="stop-date" type="date" name="visit_date" x-model="form.visit_date" class="input"></x-ui.field>
                         <x-ui.field name="visit_time" id="stop-time" label="Time" bag="stop" optional><input id="stop-time" type="time" name="visit_time" x-model="form.visit_time" class="input"></x-ui.field>
                     </div>

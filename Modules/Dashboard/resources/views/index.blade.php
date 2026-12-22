@@ -144,13 +144,13 @@ $next = $activeTrips->slice(1);
     </div>
     <div class="mb-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
         <section class="card rise lg:col-span-2" style="--i:4">
-            <div class="grid grid-cols-3 gap-x-2 px-5 pb-1 pt-5 sm:px-6">
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1 px-5 pb-1 pt-5 sm:grid-cols-3 sm:px-6">
                 @foreach([
                     ['Group', $groupSpend, route('expenses.index', $period->query() + ['status' => 'approved'])],
                     ['Your share', $myShare, route('reports.index', array_filter(['period' => $period->key === 'all' ? null : $period->key] + ($period->key === 'custom' ? $period->query() : [])))],
                     ['You paid', $myPaid, route('expenses.index', $period->query() + ['mine' => 1])],
                 ] as [$label, $value, $url])
-                    <a href="{{ $url }}" class="-mx-2 rounded-[12px] px-2 py-1.5 transition-colors hover:bg-slate-50"><span class="block text-[13px] text-slate-500">{{ $label }}</span><x-ui.money :value="$value" count class="figure block text-[17px] leading-7 sm:text-2xl sm:leading-8" /></a>
+                    <a href="{{ $url }}" @class(["-mx-2 min-w-0 rounded-[12px] px-2 py-1.5 transition-colors hover:bg-slate-50", "col-span-2 sm:col-span-1" => $loop->first])><span class="block text-[13px] text-slate-500">{{ $label }}</span><x-ui.money :value="$value" count class="figure block text-[17px] leading-7 sm:text-2xl sm:leading-8" /></a>
                 @endforeach
             </div>
             <div class="px-5 pb-5 pt-4 sm:px-6">@include('dashboard::partials.trend')</div>

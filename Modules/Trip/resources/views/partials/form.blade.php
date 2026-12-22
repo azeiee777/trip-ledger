@@ -10,7 +10,7 @@
             @foreach(Trip::TYPES as $key => $type)
                 <label class="relative cursor-pointer">
                     <input type="radio" name="trip_type" value="{{ $key }}" class="peer sr-only" @checked(old('trip_type', $trip->trip_type) === $key)>
-                    <span class="choice h-12 px-3.5"><x-ui.icon :name="$type['icon']" />{{ $type['label'] }}</span>
+                    <span class="choice h-12 gap-2 px-3 text-[13px] leading-tight max-[359px]:[&>svg]:hidden sm:gap-2.5 sm:px-3.5 sm:text-sm"><x-ui.icon :name="$type['icon']" />{{ $type['label'] }}</span>
                 </label>
             @endforeach
         </div>

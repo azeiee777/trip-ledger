@@ -31,16 +31,17 @@ $keep = $hidden ?? [];
         @if($filters->active())<a href="{{ $action }}{{ $keep ? '?'.http_build_query($keep) : '' }}" class="btn btn-ghost btn-sm !h-9">Clear</a>@endif
     </div>
     <div x-show="more" x-cloak class="mt-3 grid grid-cols-2 gap-3 border-t border-line-soft pt-3 sm:flex sm:flex-wrap sm:items-end">
-        <label class="sm:w-44"><span class="label">Category</span>
-            <select name="category" class="select select-sm"><option value="">Any</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected($filters->category === $category->id)>{{ $category->name }}</option>@endforeach</select></label>
+        <label class="min-w-0 sm:w-44"><span class="label">Category</span>
+            <select name="category" class="select select-sm" onchange="this.form.submit()"><option value="">Any</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected($filters->category === $category->id)>{{ $category->name }}</option>@endforeach</select></label>
         @isset($people)
-            <label class="sm:w-40"><span class="label">Paid by</span>
-                <select name="payer" class="select select-sm"><option value="">Anyone</option>@foreach($people as $person)<option value="{{ $person->id }}" @selected($filters->payer === $person->id)>{{ $person->display_name }}</option>@endforeach</select></label>
+            <label class="min-w-0 sm:w-40"><span class="label">Paid by</span>
+                <select name="payer" class="select select-sm" onchange="this.form.submit()"><option value="">Anyone</option>@foreach($people as $person)<option value="{{ $person->id }}" @selected($filters->payer === $person->id)>{{ $person->display_name }}</option>@endforeach</select></label>
         @endisset
-        <label class="sm:w-36"><span class="label">Split</span>
-            <select name="split" class="select select-sm"><option value="">Any</option>@foreach(Expense::SPLIT_TYPES as $key => $option)<option value="{{ $key }}" @selected($filters->split === $key)>{{ $option['label'] }}</option>@endforeach</select></label>
-        <label class="sm:w-40"><span class="label">From</span><input type="date" name="from" value="{{ $filters->from?->toDateString() }}" class="input input-sm"></label>
-        <label class="sm:w-40"><span class="label">To</span><input type="date" name="to" value="{{ $filters->to?->toDateString() }}" class="input input-sm"></label>
-        <button type="submit" class="btn btn-secondary btn-sm !h-9 self-end">Apply</button>
+        <label @class(['min-w-0 sm:w-36', 'col-span-2' => isset($people)])><span class="label">Split</span>
+            <select name="split" class="select select-sm" onchange="this.form.submit()"><option value="">Any</option>@foreach(Expense::SPLIT_TYPES as $key => $option)<option value="{{ $key }}" @selected($filters->split === $key)>{{ $option['label'] }}</option>@endforeach</select></label>
+        <label class="col-span-2 min-w-0 min-[360px]:col-span-1 sm:w-40"><span class="label">From</span><input type="date" name="from" value="{{ $filters->from?->toDateString() }}" class="input input-sm"></label>
+        <label class="col-span-2 min-w-0 min-[360px]:col-span-1 sm:w-40"><span class="label">To</span><input type="date" name="to" value="{{ $filters->to?->toDateString() }}" class="input input-sm"></label>
+        {{-- Lists apply as soon as they change, like Status. Dates wait, since both are usually set. --}}
+        <button type="submit" class="btn btn-secondary btn-sm col-span-2 !h-[38px] w-full sm:w-auto">Apply dates</button>
     </div>
 </form>

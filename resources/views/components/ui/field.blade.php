@@ -3,7 +3,7 @@
 $id ??= $name;
 $message = ($errors ?? null)?->getBag($bag)->first($errorKey ?? $name);
 @endphp
-<div {{ $attributes }}>
+<div {{ $attributes->class(['min-w-0']) }}>
     @if($label)
         <label for="{{ $id }}" class="label">{{ $label }}@if($required)<span class="text-danger-600" aria-hidden="true"> *</span>@endif @if($optional)<span class="font-normal text-slate-400">(optional)</span>@endif</label>
     @endif

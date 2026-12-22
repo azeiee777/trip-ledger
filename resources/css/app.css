@@ -150,6 +150,23 @@ body.app main { view-transition-name: page; }
         background-position: right 0.7rem center;
     }
     .input-sm, .select-sm { @apply h-[38px] text-[13px]; }
+
+    /*
+     * Phones. A box may always shrink to its column: iPhones otherwise keep a
+     * date box at its own width, so it spills over whatever sits next to it.
+     * Text in a box is at least 16px, or Safari zooms the page in on a tap and
+     * leaves it that way.
+     */
+    .input, .select, .textarea { min-width: 0; }
+    .input:is([type='date'], [type='time'], [type='month'], [type='datetime-local']) { -webkit-appearance: none; appearance: none; text-align: left; }
+    .input::-webkit-date-and-time-value { min-height: 1.5em; margin: 0; text-align: inherit; }
+    .input::-webkit-datetime-edit { display: inline-flex; padding: 0; }
+    .input::-webkit-datetime-edit-fields-wrapper,
+    .input::-webkit-datetime-edit-day-field, .input::-webkit-datetime-edit-month-field, .input::-webkit-datetime-edit-year-field,
+    .input::-webkit-datetime-edit-hour-field, .input::-webkit-datetime-edit-minute-field, .input::-webkit-datetime-edit-meridiem-field { padding-top: 0; padding-bottom: 0; }
+    @media (max-width: 639px), (pointer: coarse) {
+        .input, .select, .textarea { font-size: 16px; }
+    }
     .is-invalid { @apply border-danger-500 hover:border-danger-600 focus:border-danger-600 focus:ring-danger-600/15; }
     .checkbox { @apply form-checkbox h-[18px] w-[18px] cursor-pointer rounded-md border-line-strong text-accent-600 focus:ring-2 focus:ring-accent-600/30 focus:ring-offset-0; transition: background-color 0.15s, border-color 0.15s, transform 0.25s theme('transitionTimingFunction.glide'); }
     .checkbox:active { transform: scale(0.85); }
