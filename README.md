@@ -121,7 +121,7 @@ If imported trips were paid back long ago, `php artisan ledger:settle 1,2,3` rec
 
 ### Backups
 
-`php artisan ledger:backup` writes a compressed dump to `storage/app/private/backups` and keeps the last thirty. The scheduler runs it every night; the deploy adds the cron job for `schedule:run` where the host allows it, and otherwise says so in its log, in which case add a cron job in hPanel that runs `php artisan schedule:run` in the app folder every minute. To restore one:
+`php artisan ledger:backup` writes a compressed dump to `storage/app/private/backups` and keeps the last thirty. It runs every night: the "Nightly backup" workflow starts it over SSH, because the host does not allow cron jobs over SSH. (If you add a cron job for `php artisan schedule:run` in hPanel, the scheduler does the same.) To restore one:
 
 ```bash
 gunzip < tripledger-YYYYMMDD-HHMMSS.sql.gz | mysql -u USER -p DATABASE
