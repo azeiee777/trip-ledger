@@ -49,6 +49,18 @@ Everybody is one row in `people`, whether or not they have an account. `trip_mem
 - Amounts per person come from the trip balances (`PersonLedger`), so a profile and a trip can never disagree.
 - Statements (`PersonStatement`) list every expense a person paid for or shares in and every payment, then check that those lines add up to the trip ledger. They are downloaded as PDF or spreadsheet from a trip (one person) or from a person's page (all trips together).
 
+## Security and data safety
+
+- Two-step sign-in with an authenticator app (`App\Support\TwoFactor`): codes work once, recovery codes are single use, and both are stored encrypted. `php artisan ledger:two-factor-off {account}` turns it off for someone who lost their phone and codes.
+- Account settings list signed-in devices and can sign out all the others. Changing the password does the same.
+- New passwords need at least 8 characters with letters and numbers.
+- Receipts (`Modules\Expense\Support\Receipts`) live on the private disk and are served only to people who can see the expense. Photos are shrunk in the browser first, which drops their location data. Replaced receipts are kept.
+- Migrations only add. Deploys back up the database, count the rows in every table before and after migrating, and stop if any table lost rows (`ledger:counts`).
+
+## Owner console
+
+`/admin` shows sign-ups, activity, money tracked, backups and server health, as counts only. Set the account numbers that may open it in `.env`: `ADMIN_USER_IDS=2`.
+
 ## Look and motion
 
 - Headings and large amounts use Anek Latin, subset to 35 KB in `resources/fonts`. Text uses Geist.
@@ -109,7 +121,7 @@ If imported trips were paid back long ago, `php artisan ledger:settle 1,2,3` rec
 
 ### Backups
 
-`php artisan ledger:backup` writes a compressed dump to `storage/app/private/backups` and keeps the last ten. To restore one:
+`php artisan ledger:backup` writes a compressed dump to `storage/app/private/backups` and keeps the last thirty. The scheduler runs it every night; the deploy adds the cron job for `schedule:run` where the host allows it, and otherwise says so in its log, in which case add a cron job in hPanel that runs `php artisan schedule:run` in the app folder every minute. To restore one:
 
 ```bash
 gunzip < tripledger-YYYYMMDD-HHMMSS.sql.gz | mysql -u USER -p DATABASE
