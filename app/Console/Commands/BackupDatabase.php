@@ -13,7 +13,7 @@ use Symfony\Component\Process\Process;
  */
 class BackupDatabase extends Command
 {
-    protected $signature = 'ledger:backup {--keep=10 : How many backups to keep}';
+    protected $signature = 'ledger:backup {--keep=30 : How many backups to keep}';
 
     protected $description = 'Back up the MySQL / MariaDB database';
 

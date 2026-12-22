@@ -62,7 +62,15 @@ if ! $PHP artisan ledger:backup; then
     echo "Warning: the database backup failed. There is nothing to migrate, so continuing."
 fi
 
+# Migrations only ever add. To be sure, compare row counts before and after.
+COUNTS=storage/app/private/row-counts-before-migrate.json
+$PHP artisan ledger:counts --save="$COUNTS"
 $PHP artisan migrate --force
+if ! $PHP artisan ledger:counts --compare="$COUNTS"; then
+    echo "Rows went missing during the migration. The backup taken above has everything."
+    exit 1
+fi
+
 $PHP artisan config:cache
 $PHP artisan route:cache
 $PHP artisan view:cache
@@ -72,4 +80,26 @@ if [ ! -e "$PUBLIC_DIR/storage" ]; then
 fi
 
 chmod -R u+rwX,g+rwX storage bootstrap/cache
+
+# Daily backups and other scheduled work need cron to run the scheduler. Other
+# cron jobs on the account are kept; if the list cannot be read, nothing changes.
+TAG="# tripledger-scheduler"
+if command -v crontab > /dev/null 2>&1; then
+    if CURRENT=$(crontab -l 2>&1) || grep -qi "no crontab" <<< "$CURRENT"; then
+        grep -qi "no crontab" <<< "$CURRENT" && CURRENT=""
+        LINE="* * * * * cd $APP_DIR && $PHP artisan schedule:run > /dev/null 2>&1 $TAG"
+        if grep -qF "$LINE" <<< "$CURRENT"; then
+            echo "Scheduler: already set up."
+        elif { grep -vF "$TAG" <<< "$CURRENT" | grep -v '^$' || true; echo "$LINE"; } | crontab - 2> /dev/null; then
+            echo "Scheduler: set up."
+        else
+            echo "Warning: the scheduler could not be set up. Add a cron job for schedule:run in hPanel."
+        fi
+    else
+        echo "Warning: could not read the cron jobs, so the scheduler was not set up."
+    fi
+else
+    echo "Warning: cron is not available here. Add a cron job for schedule:run in hPanel."
+fi
+
 echo "Deploy finished."

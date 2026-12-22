@@ -159,7 +159,7 @@ class MemberTest extends TestCase
         $link = "/trips/{$this->trip->id}/invite/{$this->trip->invite_token}";
 
         $this->get($link)->assertRedirect('/login');
-        $this->post('/register', ['name' => 'New', 'email' => 'new@example.com', 'password' => 'password', 'password_confirmation' => 'password'])
+        $this->post('/register', ['name' => 'New', 'email' => 'new@example.com', 'password' => 'password1', 'password_confirmation' => 'password1'])
             ->assertRedirect($link);
     }
 

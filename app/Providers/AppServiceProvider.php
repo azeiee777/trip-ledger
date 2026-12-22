@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use Modules\Core\Support\Money;
 use Modules\Expense\Models\Expense;
 use Modules\Expense\Policies\ExpensePolicy;
@@ -34,6 +35,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Surface N+1 queries while developing and testing
         Model::preventLazyLoading(! $this->app->isProduction());
+
+        // New passwords only; existing ones keep working
+        Password::defaults(fn () => Password::min(8)->letters()->numbers()->max(255));
 
         Gate::policy(Trip::class, TripPolicy::class);
         Gate::policy(Expense::class, ExpensePolicy::class);

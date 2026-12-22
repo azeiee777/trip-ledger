@@ -3,6 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Support\Device;
+use App\Support\TwoFactor;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,13 +22,46 @@ class ProfileController extends Controller
     /**
      * Display the user's profile form.
      */
-    public function edit(Request $request, PeopleDirectory $directory): View
+    public function edit(Request $request, PeopleDirectory $directory, TwoFactor $twoFactor): View
     {
+        $user = $request->user();
+        $setup = null;
+
+        if ($user->two_factor_secret && ! $user->two_factor_confirmed_at) {
+            $url = $twoFactor->setupUrl($user, $user->two_factor_secret);
+            $setup = ['url' => $url, 'qr' => $twoFactor->qrSvg($url), 'secret' => trim(chunk_split($user->two_factor_secret, 4, ' '))];
+        }
+
         return view('profile.edit', [
-            'user' => $request->user(),
-            'person' => $directory->forUser($request->user()),
-            'ownedTrips' => $request->user()->trips()->count(),
+            'user' => $user,
+            'person' => $directory->forUser($user),
+            'ownedTrips' => $user->trips()->count(),
+            'setup' => $setup,
+            'devices' => $this->devices($request),
         ]);
+    }
+
+    /** Where the user is signed in. Only the database session store can list them. */
+    private function devices(Request $request): Collection
+    {
+        if (config('session.driver') !== 'database') {
+            return collect();
+        }
+
+        return DB::connection(config('session.connection'))->table(config('session.table', 'sessions'))
+            ->where('user_id', $request->user()->getAuthIdentifier())
+            ->orderByDesc('last_activity')
+            ->limit(20)
+            ->get()
+            ->map(fn ($row) => (object) [
+                'name' => Device::describe($row->user_agent),
+                'phone' => Device::isPhone($row->user_agent),
+                'ip' => $row->ip_address ?: 'Unknown address',
+                'last' => Carbon::createFromTimestamp($row->last_activity),
+                'current' => $row->id === $request->session()->getId(),
+            ])
+            ->sortByDesc('current')
+            ->values();
     }
 
     /**

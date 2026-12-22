@@ -1,8 +1,7 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+// Runs when the server's cron calls `php artisan schedule:run` every minute.
+// deploy/post-deploy.sh sets that up where the host allows it.
+Schedule::command('ledger:backup')->dailyAt('02:30')->timezone(config('ledger.timezone'))->withoutOverlapping();

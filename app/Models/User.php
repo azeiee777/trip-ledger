@@ -22,13 +22,16 @@ class User extends Authenticatable implements MustVerifyEmail
         'name', 'email', 'password', 'phone', 'upi_id', 'avatar', 'google_id',
     ];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'];
 
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 
@@ -36,6 +39,12 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         static::created(fn (User $user) => app(PeopleDirectory::class)->forUser($user));
         static::updated(fn (User $user) => app(PeopleDirectory::class)->syncFromAccount($user));
+    }
+
+    /** Whether signing in also needs a code from an authenticator app. */
+    public function hasTwoFactor(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && $this->two_factor_secret !== null;
     }
 
     /** The user's own entry in the people list. */

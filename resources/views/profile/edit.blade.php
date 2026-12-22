@@ -30,7 +30,7 @@
         </section>
 
         <section>
-            <div><h2 class="font-semibold">Password</h2><p class="mt-1 text-slate-500">Use a long password you don’t use anywhere else.</p></div>
+            <div><h2 class="font-semibold">Password</h2><p class="mt-1 text-slate-500">Use a long password you don’t use anywhere else, with letters and numbers. Changing it signs you out on your other devices.</p></div>
             <form method="POST" action="{{ route('password.update') }}" class="card">
                 @csrf @method('PUT')
                 <div class="space-y-5 p-5 sm:p-6">
@@ -44,6 +44,8 @@
             </form>
         </section>
 
+        @include('profile.partials.security')
+
         <section>
             <div><h2 class="font-semibold">Delete account</h2><p class="mt-1 text-slate-500">This cannot be undone.</p></div>
             <div class="card flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
@@ -52,6 +54,8 @@
             </div>
         </section>
     </div>
+
+    @include('profile.partials.security-dialogs')
 
     <x-ui.dialog id="delete-account" title="Delete your account?" :open="$errors->userDeletion->any()">
         <form method="POST" action="{{ route('profile.destroy') }}">

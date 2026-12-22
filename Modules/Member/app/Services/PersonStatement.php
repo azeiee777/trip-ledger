@@ -30,6 +30,7 @@ class PersonStatement
     /** One person on one trip. */
     public function forMember(TripMember $member, User $viewer): object
     {
+        $member->loadMissing(['user', 'trip']);
         $trip = $member->trip;
 
         $expenses = Expense::countable()
