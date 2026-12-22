@@ -248,7 +248,7 @@ class PeopleTest extends TestCase
         auth()->logout();
 
         // Signing up is not enough: the address has to be confirmed first
-        $this->post('/register', ['name' => 'Neha Kapoor', 'email' => 'neha@example.com', 'password' => 'password', 'password_confirmation' => 'password']);
+        $this->post('/register', ['name' => 'Neha Kapoor', 'email' => 'neha@example.com', 'password' => 'password1', 'password_confirmation' => 'password1']);
         $neha = User::where('email', 'neha@example.com')->sole();
         $this->assertSame(0, TripMember::where('user_id', $neha->id)->count());
 

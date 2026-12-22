@@ -43,6 +43,9 @@ body.app main { view-transition-name: page; }
 @keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
 
 @layer base {
+    /* Component classes set display; the hidden attribute must still win */
+    [hidden]:not([hidden='until-found']) { display: none !important; }
+
     html {
         -webkit-text-size-adjust: 100%;
         -webkit-tap-highlight-color: transparent;

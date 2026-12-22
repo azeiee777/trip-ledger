@@ -109,7 +109,7 @@ class ProfileTest extends TestCase
 
         // The address can be used to sign up again
         auth()->logout();
-        $this->post('/register', ['name' => 'Asha', 'email' => 'asha@example.com', 'password' => 'password', 'password_confirmation' => 'password'])->assertSessionHasNoErrors();
+        $this->post('/register', ['name' => 'Asha', 'email' => 'asha@example.com', 'password' => 'password1', 'password_confirmation' => 'password1'])->assertSessionHasNoErrors();
     }
 
     public function test_correct_password_must_be_provided_to_delete_account(): void

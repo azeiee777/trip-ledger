@@ -39,6 +39,8 @@ class AppServiceProvider extends ServiceProvider
         // New passwords only; existing ones keep working
         Password::defaults(fn () => Password::min(8)->letters()->numbers()->max(255));
 
+        Gate::define('admin', fn ($user) => in_array($user->id, config('ledger.admins'), true));
+
         Gate::policy(Trip::class, TripPolicy::class);
         Gate::policy(Expense::class, ExpensePolicy::class);
         Gate::policy(Settlement::class, SettlementPolicy::class);

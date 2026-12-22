@@ -18,6 +18,9 @@ env:
   APP_DIR: /home/u481666576/tripledger
   PUBLIC_DIR: /home/u481666576/domains/abdulajij.in/public_html/trip
   SITE_URL: https://trip.abdulajij.in
+  # Account numbers that can open the owner console. Applied only if the
+  # server's .env does not set it already.
+  ADMIN_USER_IDS: '2'
   # The address before this one. It only forwards visitors to SITE_URL.
   OLD_PUBLIC_DIR: /home/u481666576/domains/dodgerblue-wallaby-863716.hostingersite.com/public_html
   OLD_SITE_URL: https://dodgerblue-wallaby-863716.hostingersite.com
@@ -141,8 +144,8 @@ jobs:
           key: ${{ secrets.HOSTINGER_SSH_KEY }}
           passphrase: ${{ secrets.HOSTINGER_SSH_KEY_PASSPHRASE }}
           port: 65002
-          envs: APP_DIR,PUBLIC_DIR,SITE_URL
-          script: bash "$APP_DIR/deploy/post-deploy.sh" "$APP_DIR" "$PUBLIC_DIR" "$SITE_URL"
+          envs: APP_DIR,PUBLIC_DIR,SITE_URL,ADMIN_USER_IDS
+          script: bash "$APP_DIR/deploy/post-deploy.sh" "$APP_DIR" "$PUBLIC_DIR" "$SITE_URL" "$ADMIN_USER_IDS"
 
       # Also runs when a step above failed, so a bad deploy never leaves the
       # site stuck on the maintenance page.

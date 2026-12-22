@@ -39,6 +39,9 @@
             </nav>
 
             @if(auth()->user()->hasVerifiedEmail())
+            <button type="button" class="btn btn-ghost btn-sm max-sm:btn-icon gap-2 text-slate-500 sm:border sm:border-line sm:bg-white/70" data-dialog-open="quick-search" aria-label="Search" title="Search (Ctrl+K)">
+                <x-ui.icon name="search" :size="16" /><span class="hidden sm:inline">Search</span><kbd class="hidden rounded border border-line px-1.5 text-[11px] font-medium text-slate-400 md:inline">Ctrl K</kbd>
+            </button>
             <x-ui.menu width="w-64">
                 <x-slot:trigger>
                     <button type="button" class="btn btn-secondary btn-sm" aria-haspopup="true" :aria-expanded="open"><x-ui.icon name="plus" :size="16" />New</button>
@@ -63,6 +66,8 @@
                     <p class="truncate text-[13px] text-slate-500">{{ auth()->user()->email }}</p>
                 </div>
                 <a href="{{ route('profile.edit') }}" class="menu-item mt-1"><x-ui.icon name="settings" />Account settings</a>
+                @can('admin')<a href="{{ route('admin') }}" class="menu-item"><x-ui.icon name="gauge" />Owner console</a>@endcan
+                <button type="button" class="menu-item" data-install hidden><x-ui.icon name="download" />Install the app</button>
                 <form method="POST" action="{{ route('logout') }}">@csrf
                     <button type="submit" class="menu-item"><x-ui.icon name="log-out" />Sign out</button>
                 </form>
@@ -100,7 +105,10 @@
     </div>
     @include('layouts.partials.sidebar')
     <div class="space-y-0.5 border-t border-white/10 p-3.5">
+        <button type="button" class="nav-link w-full" data-install hidden><x-ui.icon name="download" :size="19" />Install the app</button>
+        <button type="button" class="nav-link w-full" data-install-ios hidden data-dialog-open="install-ios" data-dialog-close><x-ui.icon name="smartphone" :size="19" />Add to Home Screen</button>
         <a href="{{ route('profile.edit') }}" class="nav-link"><x-ui.icon name="settings" :size="19" />Account settings</a>
+        @can('admin')<a href="{{ route('admin') }}" class="nav-link"><x-ui.icon name="gauge" :size="19" />Owner console</a>@endcan
         <form method="POST" action="{{ route('logout') }}">@csrf
             <button type="submit" class="nav-link w-full"><x-ui.icon name="log-out" :size="19" />Sign out</button>
         </form>
@@ -108,6 +116,15 @@
 </dialog>
 
 @include('layouts.partials.toasts')
+
+<x-ui.dialog id="install-ios" title="Add TripLedger to your Home Screen">
+    <ol class="list-decimal space-y-2 px-6 pb-6 pl-11 pt-3 text-slate-600">
+        <li>Tap the Share button <x-ui.icon name="share" :size="16" class="inline -mt-1 text-accent-600" /> at the bottom of Safari.</li>
+        <li>Scroll down and tap <span class="font-medium text-slate-900">Add to Home Screen</span>.</li>
+        <li>Tap <span class="font-medium text-slate-900">Add</span>. TripLedger opens full screen, like an app.</li>
+    </ol>
+</x-ui.dialog>
+@if(auth()->user()->hasVerifiedEmail())@include('layouts.partials.search')@endif
 
 {{-- One confirmation dialog for every destructive action (see data-confirm in ui.js) --}}
 <dialog id="confirm-dialog" class="modal sm:max-w-sm" aria-labelledby="confirm-title">

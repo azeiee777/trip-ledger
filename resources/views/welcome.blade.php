@@ -3,7 +3,14 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="scroll-smooth">
 <head>
     @include('layouts.partials.head', ['title' => 'TripLedger'])
-    <meta name="description" content="Track shared expenses on group trips, split them fairly, and settle up with a short list of payments.">
+    <meta name="description" content="Track shared expenses on group trips, split them fairly, and settle up by UPI with a short list of payments. Free for groups.">
+    <link rel="canonical" href="{{ url('/') }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="TripLedger · Split the trip, not the group">
+    <meta property="og:description" content="Shared expenses for group trips: who paid, who owes, and settling up by UPI.">
+    <meta property="og:url" content="{{ url('/') }}">
+    <meta property="og:image" content="{{ asset('icons/icon-512.png') }}">
+    <meta name="twitter:card" content="summary">
 </head>
 <body class="!bg-white text-base">
 {{-- The hero is a landscape the page starts in --}}
@@ -81,6 +88,100 @@
     </ol>
 </section>
 
+<section class="bg-canvas py-24 lg:py-28" aria-labelledby="features">
+    <div class="mx-auto max-w-6xl px-5 sm:px-8">
+        <h2 id="features" class="max-w-[18ch] text-[36px] leading-[1.06] sm:text-[52px]">Everything the trip treasurer needs.</h2>
+        <ul class="mt-14 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            @foreach([
+                ['smartphone', 'Pay by UPI in one tap', 'Everyone sees exactly whom to pay. The button opens their UPI app with the amount filled in.'],
+                ['camera', 'Receipts on every bill', 'Snap the bill when you pay. Everyone on the trip can check it later.'],
+                ['wallet', 'Budgets that warn early', 'Set a budget for the trip and watch what is left for each person.'],
+                ['bell', 'Polite reminders', 'Nudge whoever still owes you by email, with a pay button. Once a day at most.'],
+                ['file-text', 'Statements for anyone', 'A PDF or spreadsheet of every expense and payment for one person, one trip or all of them.'],
+                ['search', 'Find anything fast', 'Search every trip, person and expense from anywhere with Ctrl K.'],
+                ['circle-check', 'Approvals', 'Members add expenses; the organiser approves them before they count.'],
+                ['users', 'No account needed', 'Add friends by name. They can join later and see their own balance.'],
+                ['download', 'Installs like an app', 'Add TripLedger to your phone’s home screen. It opens full screen.'],
+            ] as [$icon, $title, $text])
+                <li class="card p-6"><span class="tile size-11 !bg-accent-50 !text-accent-600"><x-ui.icon :name="$icon" :size="20" /></span><h3 class="mt-4 text-lg">{{ $title }}</h3><p class="mt-1.5 leading-relaxed text-slate-600">{{ $text }}</p></li>
+            @endforeach
+        </ul>
+    </div>
+</section>
+
+<section class="mx-auto max-w-6xl px-5 py-24 sm:px-8 lg:py-32" aria-labelledby="trust">
+    <div class="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center">
+        <div>
+            <h2 id="trust" class="max-w-[16ch] text-[36px] leading-[1.06] sm:text-[52px]">Money maths you can trust.</h2>
+            <p class="mt-5 max-w-[48ch] text-lg leading-relaxed text-slate-600">Every amount is worked out in whole paise, so shares always add up and every trip’s balances come to exactly zero.</p>
+        </div>
+        <ul class="grid gap-5 sm:grid-cols-2">
+            @foreach([
+                ['shield-check', 'Two-step sign-in', 'Protect your account with a code from an authenticator app.'],
+                ['database', 'Backed up', 'The database is backed up regularly, and before every update.'],
+                ['lock', 'Private by default', 'Only people on a trip see it. Receipts are never public.'],
+                ['eye-off', 'No ads, no tracking', 'Your data is not sold or shared with advertisers.'],
+            ] as [$icon, $title, $text])
+                <li class="border-t border-line pt-5"><x-ui.icon :name="$icon" :size="22" class="text-accent-600" /><h3 class="mt-3 text-lg">{{ $title }}</h3><p class="mt-1 leading-relaxed text-slate-600">{{ $text }}</p></li>
+            @endforeach
+        </ul>
+    </div>
+</section>
+
+<section id="pricing" class="bg-canvas py-24 lg:py-28" aria-labelledby="pricing-title">
+    <div class="mx-auto max-w-6xl px-5 sm:px-8">
+        <h2 id="pricing-title" class="max-w-[18ch] text-[36px] leading-[1.06] sm:text-[52px]">Free while we grow.</h2>
+        <p class="mt-5 max-w-[56ch] text-lg leading-relaxed text-slate-600">Every feature is free during early access, with unlimited trips and people. Paid plans will add more, never take away what you have.</p>
+        <div class="mt-12 grid gap-5 lg:grid-cols-3">
+            <div class="card relative p-7 ring-2 ring-accent-600">
+                <x-ui.badge tone="info" class="absolute right-6 top-6">Now</x-ui.badge>
+                <h3 class="text-xl">Free</h3>
+                <p class="mt-2 font-display text-[40px] font-semibold leading-none text-slate-900">₹0</p>
+                <p class="mt-2 text-slate-500">For friends and families</p>
+                <ul class="mt-6 space-y-2.5">
+                    @foreach(['Unlimited trips and people', 'Every way of splitting', 'UPI payments and reminders', 'Receipts, budgets and statements', 'Two-step sign-in'] as $item)
+                        <li class="flex gap-2.5"><x-ui.icon name="check" :size="18" class="mt-0.5 text-success-600" />{{ $item }}</li>
+                    @endforeach
+                </ul>
+                <a href="{{ route('register') }}" class="btn btn-primary btn-lg mt-8 w-full">Create a free account</a>
+            </div>
+            @foreach([
+                ['Pro', 'For people who travel often', ['Trips in other currencies', 'Scan a bill to fill in the expense', 'Recurring trip templates', 'Priority help']],
+                ['Business', 'For tour organisers, clubs and colleges', ['Your own branded trip pages', 'Collect payments from travellers', 'GST invoices', 'Team members and roles']],
+            ] as [$plan, $for, $items])
+                <div class="card p-7">
+                    <h3 class="text-xl">{{ $plan }}</h3>
+                    <p class="mt-2 font-display text-[28px] font-semibold leading-[1.43] text-slate-400">Coming soon</p>
+                    <p class="mt-2 text-slate-500">{{ $for }}</p>
+                    <ul class="mt-6 space-y-2.5 text-slate-600">
+                        @foreach($items as $item)
+                            <li class="flex gap-2.5"><x-ui.icon name="sparkles" :size="18" class="mt-0.5 text-slate-400" />{{ $item }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endforeach
+        </div>
+    </div>
+</section>
+
+<section class="mx-auto max-w-3xl px-5 py-24 sm:px-8 lg:py-28" aria-labelledby="faq">
+    <h2 id="faq" class="text-[36px] leading-[1.06] sm:text-[44px]">Questions</h2>
+    <div class="mt-10 divide-y divide-line border-y border-line">
+        @foreach([
+            ['Does everyone need an account?', 'No. Add friends by name. They can create an account later, from an invite, to see their own balance and add expenses.'],
+            ['Does TripLedger handle the money?', 'No. You pay each other by UPI, cash or bank transfer, and record it. TripLedger works out who pays whom so there are as few payments as possible.'],
+            ['What if someone added a wrong expense?', 'The organiser approves expenses before they count, and can edit or delete them. Every change is kept in the trip’s activity.'],
+            ['Can I use it on my phone?', 'Yes. It is made for phones first, and you can add it to your home screen so it opens like an app.'],
+            ['Is my data safe?', 'Trips are private to the people on them, the database is backed up regularly, and you can turn on two-step sign-in. Read the privacy page for details.'],
+        ] as [$q, $a])
+            <details class="group py-5">
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-medium text-slate-900">{{ $q }}<x-ui.icon name="chevron-down" :size="20" class="text-slate-400 transition-transform group-open:rotate-180" /></summary>
+                <p class="mt-3 leading-relaxed text-slate-600">{{ $a }}</p>
+            </details>
+        @endforeach
+    </div>
+</section>
+
 <div class="p-2 pt-0 sm:p-3 sm:pt-0">
     <section class="panel !rounded-sheet">
         <div class="contours drift absolute inset-0 opacity-[0.08]" aria-hidden="true"></div>
@@ -93,7 +194,7 @@
 
 <footer class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-slate-500 sm:px-8">
     <p>© {{ date('Y') }} TripLedger</p>
-    <p class="flex gap-5"><a href="{{ route('login') }}" class="hover:text-slate-900">Sign in</a><a href="{{ route('register') }}" class="hover:text-slate-900">Create account</a></p>
+    <p class="flex flex-wrap gap-x-5 gap-y-2"><a href="#pricing" class="hover:text-slate-900">Pricing</a><a href="{{ route('privacy') }}" class="hover:text-slate-900">Privacy</a><a href="{{ route('terms') }}" class="hover:text-slate-900">Terms</a><a href="{{ route('login') }}" class="hover:text-slate-900">Sign in</a><a href="{{ route('register') }}" class="hover:text-slate-900">Create account</a></p>
 </footer>
 </body>
 </html>

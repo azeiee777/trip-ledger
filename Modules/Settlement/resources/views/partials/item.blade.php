@@ -26,11 +26,11 @@ $bag = "settlement{$s->id}";
         </div>
     </div>
 
-    <div class="flex w-full items-center justify-between gap-6 sm:w-auto">
+    <div class="flex w-full min-w-0 items-center justify-between gap-3 sm:w-auto sm:gap-6">
     <x-ui.money :value="$isPaid ? $s->paid_amount : $s->remaining_amount" @class(['tnum text-base font-semibold', 'text-slate-900' => ! $isPaid, 'text-slate-500' => $isPaid]) />
 
     @unless($readonly)
-    <div class="no-print flex items-center justify-end gap-2 sm:min-w-[200px]">
+    <div class="no-print flex min-w-0 flex-wrap items-center justify-end gap-2 sm:min-w-[200px]">
         @if($isPaid)
             <x-ui.badge tone="success"><x-ui.icon name="check" :size="12" />Settled</x-ui.badge>
         @else

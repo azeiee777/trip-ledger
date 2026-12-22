@@ -31,4 +31,15 @@ return [
 
     'per_page' => 20,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Owners
+    |--------------------------------------------------------------------------
+    |
+    | Account numbers that can open the owner console at /admin, comma separated.
+    |
+    */
+
+    'admins' => array_values(array_filter(array_map('intval', explode(',', (string) env('ADMIN_USER_IDS', ''))))),
+
 ];
