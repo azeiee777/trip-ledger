@@ -11,6 +11,7 @@ use Modules\Core\Models\Category;
 use Modules\Core\Services\AuditLogService;
 use Modules\Core\Services\ExpenseSplitService;
 use Modules\Core\Services\SettlementEngine;
+use Modules\Core\Support\Csv;
 use Modules\Expense\Http\Requests\ExpenseRequest;
 use Modules\Expense\Models\Expense;
 use Modules\Expense\Support\ExpenseFilters;
@@ -56,32 +57,24 @@ class ExpenseController extends Controller
         $expenses = $filters->order($filters->apply(Expense::visibleTo($user), $user))
             ->with(['trip', 'category', 'paidByMember.user', 'splits.member.user']);
 
-        // Spreadsheet apps run cells starting with these characters as formulas
-        $safe = fn (?string $text) => preg_match('/^[=+\-@\t\r]/', (string) $text) ? "'".$text : (string) $text;
-
-        return response()->streamDownload(function () use ($expenses, $safe) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // lets Excel detect UTF-8
-            fputcsv($out, ['Date', 'Trip', 'Expense', 'Category', 'Paid by', 'Amount (INR)', 'Split', 'Split between', 'Status', 'Note'], escape: '');
+        return Csv::download('tripledger-expenses-'.now()->format('Y-m-d').'.csv', (function () use ($expenses) {
+            yield ['Date', 'Trip', 'Expense', 'Category', 'Paid by', 'Amount (INR)', 'Split', 'Split between', 'Status', 'Note'];
 
             foreach ($expenses->lazy(200) as $expense) {
-                fputcsv($out, [
+                yield [
                     $expense->expense_date->format('Y-m-d'),
-                    $safe($expense->trip->name),
-                    $safe($expense->title),
+                    $expense->trip->name,
+                    $expense->title,
                     $expense->category?->name,
-                    $safe($expense->paidByMember?->display_name),
+                    $expense->paidByMember?->display_name,
                     $expense->amount,
                     $expense->split_label,
-                    $safe($expense->splits->where('is_excluded', false)
-                        ->map(fn ($s) => $s->member?->display_name.' '.$s->share_amount)->implode('; ')),
+                    $expense->splits->where('is_excluded', false)->map(fn ($s) => $s->member?->display_name.' '.$s->share_amount)->implode('; '),
                     Expense::STATUSES[$expense->approval_status]['label'] ?? $expense->approval_status,
-                    $safe($expense->note),
-                ], escape: '');
+                    $expense->note,
+                ];
             }
-
-            fclose($out);
-        }, 'tripledger-expenses-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        })());
     }
 
     public function store(ExpenseRequest $request, Trip $trip)

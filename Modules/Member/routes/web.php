@@ -9,6 +9,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/people', [PeopleController::class, 'index'])->name('people.index');
     Route::post('/people', [PeopleController::class, 'store'])->name('people.store');
     Route::get('/people/{person}', [PeopleController::class, 'show'])->name('people.show');
+    Route::get('/people/{person}/export', [PeopleController::class, 'export'])->middleware('throttle:20,1')->name('people.export');
     Route::put('/people/{person}', [PeopleController::class, 'update'])->name('people.update');
     Route::delete('/people/{person}', [PeopleController::class, 'destroy'])->name('people.destroy');
     Route::post('/people/{person}/merge', [PeopleController::class, 'merge'])->name('people.merge');

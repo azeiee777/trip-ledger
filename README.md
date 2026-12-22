@@ -47,6 +47,7 @@ Everybody is one row in `people`, whether or not they have an account. `trip_mem
 - When somebody accepts an invite, their guest record is joined with their account. Nobody gets access to a trip without accepting.
 - Details are visible to whoever added the person and to organisers of their trips. Account holders manage their own.
 - Amounts per person come from the trip balances (`PersonLedger`), so a profile and a trip can never disagree.
+- Statements (`PersonStatement`) list every expense a person paid for or shares in and every payment, then check that those lines add up to the trip ledger. They are downloaded as PDF or spreadsheet from a trip (one person) or from a person's page (all trips together).
 
 ## Look and motion
 

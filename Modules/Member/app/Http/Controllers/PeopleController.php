@@ -3,6 +3,7 @@
 namespace Modules\Member\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use Barryvdh\DomPDF\Facade\Pdf;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -10,12 +11,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\Core\Services\AuditLogService;
+use Modules\Core\Support\Csv;
+use Modules\Core\Support\LocalTime;
 use Modules\Core\Support\Money;
 use Modules\Expense\Models\Expense;
 use Modules\Member\Http\Requests\PersonRequest;
 use Modules\Member\Models\Person;
 use Modules\Member\Services\PeopleDirectory;
 use Modules\Member\Services\PersonLedger;
+use Modules\Member\Services\PersonStatement;
 use Modules\Settlement\Models\Settlement;
 
 class PeopleController extends Controller
@@ -36,6 +40,43 @@ class PeopleController extends Controller
             'person' => null,
             'incomplete' => $list['rows']->filter(fn ($row) => $row->person->missing_details && $mine->contains($row->person->id))->take(6),
         ]);
+    }
+
+    /** Everything about one person on the trips the user can open, as PDF or spreadsheet. */
+    public function export(Request $request, Person $person, PersonStatement $statements)
+    {
+        $this->authorize('view', $person);
+
+        $user = $request->user();
+        $statement = $statements->forPerson($person, $user);
+        $file = Csv::filename($person->name, 'Person').'_TripLedger';
+
+        if ($request->query('format') === 'csv') {
+            return Csv::download($file.'.csv', $statements->rows($statement->trips));
+        }
+
+        $isMe = $person->user_id === $user->id;
+        $details = $user->can('viewDetails', $person) ? array_filter([
+            'Phone' => $person->phone,
+            'Email' => $person->email,
+            'UPI ID' => $person->upi_id,
+            'City' => $person->city,
+            'Food' => $person->food_label,
+            'Emergency contact' => $person->emergency_contact,
+        ]) : [];
+        $count = $statement->trips->count();
+
+        return Pdf::loadView('member::statement-pdf', [
+            'name' => $person->name,
+            'title' => "{$person->name} – all trips",
+            'subtitle' => ($isMe ? 'Your trips' : 'Trips together').' · '.$count.' '.Str::plural('trip', $count),
+            'trips' => $statement->trips,
+            'totals' => $statement->totals,
+            'agrees' => $statement->agrees,
+            'details' => $details,
+            'due' => $statement->due,
+            'generatedAt' => LocalTime::now(),
+        ])->setPaper('a4', 'portrait')->setOption('isFontSubsettingEnabled', true)->download($file.'.pdf');
     }
 
     public function show(Request $request, Person $person)

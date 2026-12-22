@@ -30,6 +30,7 @@ $dueNet = Money::toMinor($between);
                 @if($canSeeDetails && ! $isMe && $person->email)<a href="mailto:{{ $person->email }}" class="btn btn-glass btn-sm"><x-ui.icon name="mail" :size="15" />Email</a>@endif
                 @if($canEdit)<button type="button" class="btn btn-glass btn-sm" data-dialog-open="edit-person"><x-ui.icon name="pencil" :size="15" />Edit</button>@endif
                 @if($isMe)<a href="{{ route('profile.edit') }}" class="btn btn-glass btn-sm"><x-ui.icon name="pencil" :size="15" />Edit in account settings</a>@endif
+                <button type="button" class="btn btn-glass btn-sm" data-dialog-open="export-person"><x-ui.icon name="download" :size="15" />Export</button>
                 @if($mergeTargets->isNotEmpty() || $canDelete)
                     <button type="button" class="btn btn-glass btn-sm" data-dialog-open="more-person"><x-ui.icon name="ellipsis" :size="17" />More</button>
                 @endif
@@ -51,6 +52,18 @@ $dueNet = Money::toMinor($between);
         @endunless
     </div>
 </section>
+
+<x-ui.dialog id="export-person" title="Export {{ $isMe ? 'your trips' : $first }}"
+             description="{{ $account->trips->count() }} {{ Str::plural('trip', $account->trips->count()) }}: every expense, share and payment, and how each balance adds up.">
+    <div class="grid grid-cols-1 gap-2 px-6 pb-6 pt-4 sm:grid-cols-2">
+        <a href="{{ route('people.export', $person) }}" class="choice h-auto flex-col items-start gap-1 p-4" data-no-prefetch data-dialog-close>
+            <x-ui.icon name="file-text" :size="20" class="text-accent-600" /><span class="text-slate-900">PDF</span><span class="text-[13px] font-normal text-slate-500">To read, print or share{{ $canSeeDetails ? ', with contact details' : '' }}</span>
+        </a>
+        <a href="{{ route('people.export', [$person, 'format' => 'csv']) }}" class="choice h-auto flex-col items-start gap-1 p-4" data-no-prefetch data-dialog-close>
+            <x-ui.icon name="file-spreadsheet" :size="20" class="text-success-600" /><span class="text-slate-900">Spreadsheet</span><span class="text-[13px] font-normal text-slate-500">One row per expense and payment, for Excel or Sheets</span>
+        </a>
+    </div>
+</x-ui.dialog>
 
 <dl class="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
     <div class="card rise p-5" style="--i:1">
@@ -85,12 +98,12 @@ $dueNet = Money::toMinor($between);
     @else
         <ul class="px-2 pb-3 sm:px-3">
             @foreach($account->trips as $row)
-                <li>
-                    <a href="{{ route('trips.show', ['trip' => $row->trip, 'tab' => 'settlement']) }}" class="group flex items-center gap-4 rounded-[16px] p-3 transition-colors hover:bg-slate-50">
-                        <x-trip.cover :trip="$row->trip" class="h-[52px] w-[76px] shrink-0 rounded-[12px]" />
+                <li class="flex items-center gap-1">
+                    <a href="{{ route('trips.show', ['trip' => $row->trip, 'tab' => 'settlement']) }}" class="group flex min-w-0 flex-1 items-center gap-3 rounded-[16px] p-2.5 transition-colors hover:bg-slate-50 sm:gap-4 sm:p-3">
+                        <x-trip.cover :trip="$row->trip" class="h-[44px] w-[52px] shrink-0 rounded-[12px] sm:h-[52px] sm:w-[76px]" />
                         <span class="min-w-0 flex-1">
                             <span class="block truncate font-medium text-slate-900">{{ $row->trip->name }}</span>
-                            <span class="tnum block text-[13px] text-slate-500">Paid @money($row->paid), share @money($row->share)</span>
+                            <span class="tnum block text-[13px] text-slate-500">Paid @money($row->paid)<span class="hidden sm:inline">, share @money($row->share)</span></span>
                         </span>
                         <span class="shrink-0 text-right">
                             @if($row->net == 0)
@@ -101,6 +114,8 @@ $dueNet = Money::toMinor($between);
                             @endif
                         </span>
                     </a>
+                    <a href="{{ route('trips.export', ['trip' => $row->trip, 'person' => $row->member->id]) }}" class="btn btn-ghost btn-icon btn-sm shrink-0" data-no-prefetch
+                       aria-label="Download the statement for {{ $row->trip->name }}" title="Download this trip’s statement (PDF)"><x-ui.icon name="download" :size="16" /></a>
                 </li>
             @endforeach
         </ul>

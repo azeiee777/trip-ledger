@@ -17,6 +17,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('trips', TripController::class);
     Route::get('/trips/{trip}/invite/{token}', [TripController::class, 'joinViaInvite'])->middleware('throttle:20,1')->name('trips.join');
     Route::get('/trips/{trip}/export-pdf', [TripExportController::class, 'pdf'])->middleware('throttle:20,1')->name('trips.export-pdf');
+    Route::get('/trips/{trip}/export', [TripExportController::class, 'download'])->middleware('throttle:20,1')->name('trips.export');
 
     // Itinerary stops
     Route::post('/trips/{trip}/stops', [TripStopController::class, 'store'])->name('trips.stops.store');

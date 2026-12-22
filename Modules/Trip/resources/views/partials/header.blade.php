@@ -18,7 +18,7 @@
                         <button type="button" class="btn btn-on-navy" data-dialog-open="add-expense"><x-ui.icon name="plus" :size="17" />Add expense</button>
                     @endif
                     @if($isAdmin)<a href="{{ route('trips.edit', $trip) }}" class="btn btn-glass btn-icon" aria-label="Edit trip" title="Edit trip"><x-ui.icon name="pencil" :size="17" /></a>@endif
-                    <a href="{{ route('trips.export-pdf', $trip) }}" class="btn btn-glass btn-icon" aria-label="Download PDF report" title="Download PDF report" data-no-prefetch><x-ui.icon name="download" :size="17" /></a>
+                    <button type="button" class="btn btn-glass btn-icon" data-dialog-open="export-trip" aria-label="Download a report or statement" title="Download"><x-ui.icon name="download" :size="17" /></button>
                 </div>
             </div>
         </div>
@@ -33,3 +33,5 @@
         @endforeach
     </nav>
 </div>
+
+@include('trip::partials.export-dialog')

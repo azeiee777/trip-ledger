@@ -17,6 +17,7 @@ $hasPayments = $ledger->contains(fn ($row) => $row->sent > 0 || $row->received >
             @if($hasPayments)<th class="num hidden lg:table-cell">Settled</th>@endif
             <th class="hidden w-[28%] md:table-cell"><span class="flex justify-between"><span>Owes</span><span>Gets back</span></span></th>
             <th class="num">Balance</th>
+            @auth<th class="w-10"><span class="sr-only">Statement</span></th>@endauth
         </tr>
     </thead>
     <tbody>
@@ -49,6 +50,12 @@ $hasPayments = $ledger->contains(fn ($row) => $row->sent > 0 || $row->received >
                         <span class="block text-[13px] text-slate-500 md:hidden">{{ $row->net > 0 ? 'gets back' : 'owes' }}</span>
                     @endif
                 </td>
+                @auth
+                    <td class="no-print w-10 !pl-0 text-right">
+                        <a href="{{ route('trips.export', ['trip' => $row->member->trip_id, 'person' => $row->member->id]) }}" class="btn btn-ghost btn-icon btn-sm" data-no-prefetch
+                           aria-label="Download {{ $row->member->display_name }}’s statement" title="Download statement (PDF)"><x-ui.icon name="download" :size="16" /></a>
+                    </td>
+                @endauth
             </tr>
         @endforeach
     </tbody>
