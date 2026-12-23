@@ -12,16 +12,18 @@
 
 {{-- Desktop sidebar, sitting on the frame --}}
 <aside class="sidebar no-print fixed inset-y-0 left-0 z-30 hidden w-[252px] flex-col bg-navy-900 lg:flex">
-    <a href="{{ route('dashboard') }}" class="flex h-[76px] shrink-0 items-center gap-3 px-[22px]" aria-label="TripLedger dashboard">
-        <x-ui.logo :size="32" />
-        <span class="nav-label font-display text-[19px] font-semibold text-white">TripLedger</span>
-    </a>
+    <div class="nav-top">
+        <a href="{{ route('dashboard') }}" class="flex min-w-0 flex-1 items-center gap-3 rounded-[10px]" aria-label="TripLedger dashboard">
+            <x-ui.logo :size="32" />
+            <span class="nav-label font-display text-[19px] font-semibold text-white">TripLedger</span>
+        </a>
+        <button type="button" class="nav-toggle" aria-label="Collapse or expand the sidebar" title="Collapse or expand"
+                onclick="localStorage.setItem('nav', document.documentElement.classList.toggle('nav-collapsed') ? 'collapsed' : 'open')"><x-ui.icon name="panel-left" :size="18" /></button>
+    </div>
     @include('layouts.partials.sidebar')
-    <div class="relative shrink-0 p-3.5">
-        <button type="button" class="nav-link w-full" aria-label="Collapse or expand the sidebar" title="Collapse or expand"
-                onclick="localStorage.setItem('nav', document.documentElement.classList.toggle('nav-collapsed') ? 'collapsed' : 'open')">
-            <x-ui.icon name="panel-left" :size="19" /><span class="nav-label">Collapse</span>
-        </button>
+    <div class="nav-foot">
+        @can('admin')<a href="{{ route('admin') }}" class="nav-link" @if(request()->routeIs('admin')) aria-current="page" @endif title="Owner console"><x-ui.icon name="gauge" :size="19" /><span class="nav-label">Owner console</span></a>@endcan
+        <a href="{{ route('profile.edit') }}" class="nav-link" @if(request()->routeIs('profile.edit')) aria-current="page" @endif title="Account settings"><x-ui.icon name="settings" :size="19" /><span class="nav-label">Account settings</span></a>
     </div>
 </aside>
 
@@ -99,16 +101,16 @@
 </nav>
 
 <dialog id="mobile-nav" class="drawer !bg-navy-900" aria-label="Menu">
-    <div class="flex h-[72px] shrink-0 items-center justify-between px-5">
-        <span class="flex items-center gap-3 font-display text-[19px] font-semibold text-white"><x-ui.logo :size="32" />TripLedger</span>
-        <button type="button" class="btn btn-icon text-white hover:bg-white/10" data-dialog-close aria-label="Close"><x-ui.icon name="x" :size="20" /></button>
+    <div class="nav-top">
+        <span class="flex flex-1 items-center gap-3 font-display text-[19px] font-semibold text-white"><x-ui.logo :size="32" />TripLedger</span>
+        <button type="button" class="nav-toggle !size-10" data-dialog-close aria-label="Close"><x-ui.icon name="x" :size="20" /></button>
     </div>
     @include('layouts.partials.sidebar')
-    <div class="space-y-0.5 border-t border-white/10 p-3.5">
+    <div class="nav-foot">
         <button type="button" class="nav-link w-full" data-install hidden><x-ui.icon name="download" :size="19" />Install the app</button>
         <button type="button" class="nav-link w-full" data-install-ios hidden data-dialog-open="install-ios" data-dialog-close><x-ui.icon name="smartphone" :size="19" />Add to Home Screen</button>
-        <a href="{{ route('profile.edit') }}" class="nav-link"><x-ui.icon name="settings" :size="19" />Account settings</a>
-        @can('admin')<a href="{{ route('admin') }}" class="nav-link"><x-ui.icon name="gauge" :size="19" />Owner console</a>@endcan
+        @can('admin')<a href="{{ route('admin') }}" class="nav-link" @if(request()->routeIs('admin')) aria-current="page" @endif><x-ui.icon name="gauge" :size="19" />Owner console</a>@endcan
+        <a href="{{ route('profile.edit') }}" class="nav-link" @if(request()->routeIs('profile.edit')) aria-current="page" @endif><x-ui.icon name="settings" :size="19" />Account settings</a>
         <form method="POST" action="{{ route('logout') }}">@csrf
             <button type="submit" class="nav-link w-full"><x-ui.icon name="log-out" :size="19" />Sign out</button>
         </form>

@@ -3,6 +3,7 @@
 namespace Modules\Trip\Models;
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 use Modules\Core\Models\TripAuditLog;
+use Modules\Core\Support\LocalTime;
 use Modules\Expense\Models\Expense;
 use Modules\Settlement\Models\Settlement;
 
@@ -114,6 +116,25 @@ class Trip extends Model
     public function getTypeIconAttribute(): string
     {
         return self::TYPES[$this->trip_type]['icon'] ?? 'map';
+    }
+
+    /** "Day 2 of 5" during the trip, "In 3 days" before it, otherwise its dates. */
+    public function getTimingLabelAttribute(): ?string
+    {
+        if (! $this->start_date) {
+            return $this->date_range;
+        }
+
+        // Calendar days as the people using the app count them
+        $today = CarbonImmutable::parse(LocalTime::today());
+        $start = CarbonImmutable::parse($this->start_date->toDateString());
+        $end = CarbonImmutable::parse(($this->end_date ?? $this->start_date)->toDateString());
+
+        return match (true) {
+            $today->lt($start) => $start->isSameDay($today->addDay()) ? 'Tomorrow' : 'In '.(int) $today->diffInDays($start).' days',
+            $today->lte($end) => 'Day '.((int) $start->diffInDays($today) + 1).' of '.((int) $start->diffInDays($end) + 1),
+            default => $this->date_range,
+        };
     }
 
     /** "12 – 18 Dec 2026", "28 Dec 2026 – 2 Jan 2027" or null when undated. */

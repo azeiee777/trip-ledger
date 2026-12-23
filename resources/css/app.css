@@ -234,16 +234,36 @@ body.app main { view-transition-name: page; }
     .menu-item-danger { @apply text-danger-600 hover:bg-danger-50; }
     .menu-item-danger svg { @apply text-danger-500; }
 
-    /* ── Navigation on the frame ─────────────────────────────── */
-    .nav-link { @apply relative flex h-10 items-center gap-3 rounded-[12px] px-3 text-sm font-medium text-[#A9B2D6] hover:text-white; transition: color 0.2s; isolation: isolate; }
-    .nav-link::after { @apply absolute inset-0 -z-10 rounded-[12px] bg-white/[0.06] opacity-0 content-['']; transition: opacity 0.2s; }
-    .nav-link:hover::after { @apply opacity-100; }
-    .nav-link svg { transition: transform 0.4s theme('transitionTimingFunction.glide'); }
-    .nav-link:hover svg { transform: scale(1.1); }
-    .nav-link[aria-current] { @apply text-white; }
-    .nav-link[aria-current]::before { @apply absolute inset-0 -z-10 rounded-[12px] bg-white/[0.12] content-['']; }
+    /* ── Navigation on the frame ───────────────────────────────
+       Groups are set apart by one kind of line, as wide as the links. The page
+       you are on is a piece of the light sheet the pages are printed on. */
+    .nav-top { @apply mx-3.5 flex h-[72px] shrink-0 items-center gap-2 border-b border-white/[0.16] pl-2; }
+    .nav-toggle { @apply flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-[#94A0CF] hover:bg-white/10 hover:text-white; transition: color 0.2s, background-color 0.2s; }
+    /* The scrollbar lives in the margin, so links stay as wide as the lines */
+    .nav-scroll { @apply min-h-0 flex-1 overflow-y-auto pl-3.5 pr-2; scrollbar-gutter: stable; scrollbar-color: auto; }
+    .nav-scroll::-webkit-scrollbar { width: 6px; }
+    .nav-scroll::-webkit-scrollbar-thumb { @apply rounded-full bg-white/20; }
+    @supports not selector(::-webkit-scrollbar) {
+        .nav-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.2) transparent; }
+    }
+    .nav-group { @apply py-3.5; }
+    .nav-group + .nav-group { @apply border-t border-white/[0.16]; }
+    .nav-foot { @apply mx-3.5 shrink-0 space-y-0.5 border-t border-white/[0.16] py-3.5; }
+    .nav-heading { @apply mb-1.5 px-3 text-xs font-medium text-[#94A0CF]; }
+    .nav-link { @apply relative flex h-10 items-center gap-3 rounded-[12px] px-3 text-sm font-medium text-[#C0C8E8] hover:text-white; transition: color 0.2s; isolation: isolate; }
+    .nav-link::after { @apply absolute inset-0 -z-10 rounded-[12px] bg-white/[0.07] opacity-0 content-['']; transition: opacity 0.2s; }
+    .nav-link:hover::after, .nav-link.is-open::after { @apply opacity-100; }
+    .nav-link > svg { @apply text-[#94A0CF]; transition: color 0.2s; }
+    .nav-link:hover > svg { @apply text-white; }
+    .nav-link[aria-current], .nav-link[aria-current]:hover { @apply font-semibold text-navy-900; }
+    .nav-link[aria-current] > svg { @apply text-accent-600; }
+    .nav-link[aria-current]::before { @apply absolute inset-0 -z-10 rounded-[12px] bg-canvas content-['']; }
+    .nav-link[aria-current]::after { @apply hidden; }
     .sidebar .nav-link[aria-current]::before { view-transition-name: nav-pill; }
-    .nav-heading { @apply mb-1 mt-6 px-3 text-xs font-medium text-[#6F7BB0]; }
+    .nav-trip { @apply h-[52px] px-2; }
+    .nav-trip.is-open { @apply text-white; }
+    .nav-note { @apply flex items-center gap-1.5 truncate text-xs font-normal leading-4 text-[#94A0CF]; }
+    .nav-note.is-live { @apply text-[#5FE0A6]; }
 
     /* ── Dialogs (native <dialog>: focus trap and Esc come for free) ── */
     /* :where keeps this weaker than a width utility on the dialog itself */
@@ -329,10 +349,19 @@ body.app main { view-transition-name: page; }
     .nav-collapsed .sidebar { width: 76px; }
     .nav-collapsed .app-shell { padding-left: 76px; }
     .nav-collapsed .app-frame { left: 76px; }
-    .nav-collapsed .sidebar :is(.nav-label, .nav-heading, .nav-trips) { display: none; }
+    .nav-collapsed .sidebar :is(.nav-label, .nav-heading) { display: none; }
+    .nav-collapsed .sidebar .nav-top { height: auto; flex-direction: column; gap: 10px; padding: 20px 0 10px; }
+    .nav-collapsed .sidebar .nav-top > a { flex: none; }
     .nav-collapsed .sidebar .nav-link { justify-content: center; padding: 0; }
     .nav-collapsed .sidebar .nav-count { position: absolute; top: 2px; right: 4px; }
-    .nav-collapsed .sidebar .nav-group + .nav-group { margin-top: 12px; border-top: 1px solid rgb(255 255 255 / 0.1); padding-top: 12px; }
+}
+
+/* Laptops with little height: tighter rows, so the trips are still in view */
+@media (min-width: 1024px) and (max-height: 780px) {
+    .sidebar .nav-top { height: 64px; }
+    .sidebar .nav-group, .sidebar .nav-foot { padding-block: 9px; }
+    .sidebar .nav-link { height: 35px; }
+    .sidebar .nav-trip { height: 46px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
