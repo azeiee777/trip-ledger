@@ -63,7 +63,7 @@
         </section>
 
         <section class="card">
-            <div class="card-head"><h2 class="card-title">Server health</h2></div>
+            <div class="card-head"><h2 class="card-title">Server health</h2><button type="button" class="btn btn-secondary btn-sm" data-dialog-open="download-backup"><x-ui.icon name="download" :size="15" />Download backup</button></div>
             <ul class="divide-y divide-line-soft">
                 @foreach($health as [$label, $value, $ok])
                     <li class="flex items-center gap-3 px-5 py-3 sm:px-6">
@@ -75,4 +75,16 @@
             </ul>
         </section>
     </div>
+
+    <x-ui.dialog id="download-backup" title="Download the latest backup" :open="$errors->getBag('backup')->any()">
+        <form method="POST" action="{{ route('admin.backup') }}">
+            @csrf
+            <div class="space-y-4 p-5">
+                <p class="text-slate-600">Backups are kept on the same server as the site. Save a copy somewhere else now and then, in case the server itself is lost.</p>
+                <p class="text-slate-600">The file holds everyone’s data, so keep it private. Receipt photos are not in it.</p>
+                <div><label for="backup-password" class="label">Enter your password to confirm</label><x-ui.password name="password" id="backup-password" bag="backup" autocomplete="current-password" data-autofocus /></div>
+            </div>
+            <div class="flex justify-end gap-2 px-6 pb-6"><button type="button" class="btn btn-secondary" data-dialog-close>Cancel</button><button type="submit" class="btn btn-primary">Download</button></div>
+        </form>
+    </x-ui.dialog>
 </x-app-layout>

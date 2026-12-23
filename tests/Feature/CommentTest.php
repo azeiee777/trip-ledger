@@ -56,4 +56,18 @@ class CommentTest extends TestCase
         $this->actingAs($owner)->post(route('expenses.comments.store', $expense), ['body' => 'Seen'])->assertRedirect();
         $this->actingAs(User::factory()->create())->post(route('expenses.comments.store', $expense), ['body' => 'x'])->assertForbidden();
     }
+
+    public function test_commenting_returns_to_the_same_page_of_the_list(): void
+    {
+        Mail::fake();
+        $owner = User::factory()->create();
+        $trip = $this->makeTrip($owner);
+        $expense = $this->addExpense($owner, $trip, $this->organiser($trip));
+        $send = fn (string $from) => $this->actingAs($owner)->from($from)->post(route('expenses.comments.store', $expense), ['body' => 'Hi']);
+
+        $send(url("/trips/{$trip->id}?tab=expenses&page=3&q=din"))
+            ->assertRedirect(url("/trips/{$trip->id}?tab=expenses&page=3&q=din&open={$expense->id}")."#expense-{$expense->id}");
+        $send(url('/expenses?page=2'))->assertRedirect(url("/expenses?page=2&open={$expense->id}")."#expense-{$expense->id}");
+        $send('https://elsewhere.example/trips/1')->assertRedirect(route('trips.show', ['trip' => $trip, 'tab' => 'expenses', 'open' => $expense->id])."#expense-{$expense->id}");
+    }
 }

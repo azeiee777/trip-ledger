@@ -129,7 +129,15 @@ class ProfileController extends Controller
                 'upi_id' => null,
                 'avatar' => null,
                 'google_id' => null,
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
             ])->save();
+
+            // Session rows hold a browser and a network address
+            if (config('session.driver') === 'database') {
+                DB::connection(config('session.connection'))->table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
+            }
 
             $user->delete();
         });

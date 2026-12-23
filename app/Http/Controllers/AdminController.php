@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\View\View;
@@ -13,6 +15,7 @@ use Modules\Expense\Models\Expense;
 use Modules\Member\Models\Person;
 use Modules\Settlement\Models\Settlement;
 use Modules\Trip\Models\Trip;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * The owner's view of the whole service: growth, use and whether the server is
@@ -66,6 +69,30 @@ class AdminController extends Controller
         ]);
     }
 
+    /**
+     * The newest backup, to keep somewhere other than the server. It holds
+     * everybody's data, so it takes the password again and leaves a trace.
+     */
+    public function downloadBackup(Request $request): BinaryFileResponse|RedirectResponse
+    {
+        $request->validateWithBag('backup', ['password' => ['required', 'current_password']]);
+
+        $file = $this->backups()->last();
+
+        if (! $file) {
+            return back()->with('error', 'There is no backup yet. One is made every night and before every update.');
+        }
+
+        logger()->notice('A database backup was downloaded.', ['user' => $request->user()->id, 'file' => basename($file)]);
+
+        return response()->download($file, basename($file), ['Content-Type' => 'application/gzip', 'Cache-Control' => 'no-store, private']);
+    }
+
+    private function backups(): Collection
+    {
+        return collect(File::glob(storage_path('app/private/backups/tripledger-*.sql.gz')))->sort()->values();
+    }
+
     /** Sign-ups per week, oldest first, counted in PHP so it works on any database. */
     private function signupsByWeek(int $weeks): array
     {
@@ -84,7 +111,7 @@ class AdminController extends Controller
 
     private function health(): array
     {
-        $backups = collect(File::glob(storage_path('app/private/backups/tripledger-*.sql.gz')))->sort()->values();
+        $backups = $this->backups();
         $last = $backups->last();
         $free = @disk_free_space(storage_path());
         $lastBackup = $last ? Carbon::createFromTimestamp(filemtime($last)) : null;

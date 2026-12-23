@@ -39,12 +39,18 @@ class SearchController extends Controller
             ]);
 
         $people = Person::visibleTo($user)
-            ->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('city', 'like', $like))
+            // A city is a personal detail, with the same audience as a phone number
+            ->where(fn ($w) => $w->where('name', 'like', $like)->orWhere(fn ($c) => $c
+                ->where('city', 'like', $like)
+                ->where(fn ($mine) => $mine
+                    ->where('created_by', $user->id)
+                    ->orWhere('user_id', $user->id)
+                    ->orWhereHas('memberships', fn ($m) => $m->whereHas('trip', fn ($t) => $t->where('user_id', $user->id))))))
             ->orderBy('name')->limit(self::PER_GROUP)
-            ->get(['id', 'name', 'city', 'user_id'])
+            ->get(['id', 'name', 'city', 'user_id', 'created_by'])
             ->map(fn (Person $p) => [
                 'group' => 'People', 'icon' => 'user-round', 'title' => $p->name,
-                'subtitle' => $p->user_id === $user->id ? 'You' : ($p->city ?: ''),
+                'subtitle' => $p->user_id === $user->id ? 'You' : ($p->city && $user->can('viewDetails', $p) ? $p->city : ''),
                 'url' => route('people.show', $p),
             ]);
 

@@ -34,8 +34,15 @@ class ExpenseCommentController extends Controller
         return $this->back($expense)->with('success', 'Comment removed.');
     }
 
+    /** Back to the list the comment was written in, on the same page and with its filters. */
     private function back(Expense $expense)
     {
-        return redirect()->to(route('trips.show', ['trip' => $expense->trip_id, 'tab' => 'expenses', 'open' => $expense->id]).'#expense-'.$expense->id);
+        $previous = url()->previous();
+        $fromList = str_starts_with($previous, route('trips.show', $expense->trip_id).'?') || strtok($previous, '?') === route('expenses.index');
+        $list = $fromList
+            ? Request::create($previous)->fullUrlWithQuery(['open' => $expense->id])
+            : route('trips.show', ['trip' => $expense->trip_id, 'tab' => 'expenses', 'open' => $expense->id]);
+
+        return redirect()->to($list.'#expense-'.$expense->id);
     }
 }

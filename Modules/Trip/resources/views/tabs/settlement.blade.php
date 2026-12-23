@@ -34,7 +34,7 @@ $ordered = $yours->concat($open->diff($yours));
         </div>
         <div class="flex flex-wrap items-center gap-2">
             @if($open->isNotEmpty() && ! $outdated)
-                @php $planText = \Modules\Settlement\Support\ShareText::plan($trip, $settlements); @endphp
+                @php $planText = \Modules\Settlement\Support\ShareText::plan($trip, $settlements, auth()->user()); @endphp
                 <a href="{{ \App\Support\WhatsApp::link($planText) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" title="Send the list to your group on WhatsApp"><x-ui.icon name="send" :size="15" />Share on WhatsApp</a>
                 <button type="button" class="btn btn-ghost btn-sm" data-copy="{{ $planText }}" title="Copy the list as text"><x-ui.icon name="copy" :size="15" /><span data-copy-label class="max-sm:sr-only">Copy</span></button>
             @endif

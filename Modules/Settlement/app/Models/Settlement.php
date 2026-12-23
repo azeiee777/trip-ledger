@@ -2,6 +2,7 @@
 
 namespace Modules\Settlement\Models;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -79,10 +80,17 @@ class Settlement extends Model
         return $payer?->user?->email ?: $payer?->invite_email ?: $payer?->person?->email;
     }
 
-    /** A phone number for the payer, from their account, trip entry or address book. */
-    public function payerPhone(): ?string
+    /**
+     * The payer's phone number, if this user may see it: the organiser, or whoever
+     * added the payer to their people. Anyone else picks the chat in WhatsApp.
+     */
+    public function payerPhoneFor(User $viewer): ?string
     {
         $payer = $this->payer;
+
+        if (! $this->trip?->isManagedBy($viewer) && $payer?->person?->created_by !== $viewer->id) {
+            return null;
+        }
 
         return $payer?->user?->phone ?: $payer?->guest_phone ?: $payer?->person?->phone;
     }

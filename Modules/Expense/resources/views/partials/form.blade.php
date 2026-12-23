@@ -30,12 +30,12 @@ $payerId = $expense?->paid_by_member_id ?? $members->firstWhere('user_id', auth(
         <x-ui.field name="original_amount" id="expense-original" required>
             <label for="expense-original" class="label">Amount in <span x-text="currency"></span><span class="text-danger-600" aria-hidden="true"> *</span></label>
             <input id="expense-original" name="original_amount" type="number" inputmode="decimal" step="0.01" min="0.01" x-model="original" placeholder="0.00"
-                   :required="currency !== 'INR'" @class(['input no-spin tnum font-semibold', 'is-invalid' => $errors->has('original_amount')])>
+                   :required="currency !== 'INR'" :disabled="currency === 'INR'" @class(['input no-spin tnum font-semibold', 'is-invalid' => $errors->has('original_amount')])>
         </x-ui.field>
         <x-ui.field name="exchange_rate" id="expense-rate">
             <label for="expense-rate" class="label">₹ for 1 <span x-text="currency"></span><span class="text-danger-600" aria-hidden="true"> *</span></label>
             <input id="expense-rate" name="exchange_rate" type="number" inputmode="decimal" step="0.000001" min="0.000001" x-model="rate" placeholder="83.50"
-                   :required="currency !== 'INR'" @class(['input no-spin tnum', 'is-invalid' => $errors->has('exchange_rate')])>
+                   :required="currency !== 'INR'" :disabled="currency === 'INR'" @class(['input no-spin tnum', 'is-invalid' => $errors->has('exchange_rate')])>
         </x-ui.field>
         <p class="col-span-2 -mt-1 text-[13px] text-slate-500" x-text="conversion"></p>
     </div>

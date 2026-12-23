@@ -13,7 +13,10 @@ Route::get('/', function () {
 Route::view('/privacy', 'legal.privacy')->name('privacy');
 Route::view('/terms', 'legal.terms')->name('terms');
 
-Route::get('/admin', AdminController::class)->middleware(['auth', 'verified', 'can:admin'])->name('admin');
+Route::middleware(['auth', 'verified', 'can:admin'])->group(function () {
+    Route::get('/admin', AdminController::class)->name('admin');
+    Route::post('/admin/backup', [AdminController::class, 'downloadBackup'])->middleware('throttle:5,1')->name('admin.backup');
+});
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

@@ -78,8 +78,26 @@ class Receipts
             $image = imagescale($image, (int) round($width * $scale), (int) round($height * $scale)) ?: $image;
         }
 
+        // The camera notes which way up it was held; that note is lost with the
+        // rest of the hidden data, so turn the picture itself
+        $turn = match (function_exists('exif_read_data') ? (@exif_read_data($source)['Orientation'] ?? 1) : 1) {
+            3 => 180,
+            6 => 270,
+            8 => 90,
+            default => 0,
+        };
+
+        if ($turn) {
+            $image = imagerotate($image, $turn, 0) ?: $image;
+        }
+
+        // JPEG has no transparency and would turn it black
+        $page = imagecreatetruecolor(imagesx($image), imagesy($image));
+        imagefill($page, 0, 0, imagecolorallocate($page, 255, 255, 255));
+        imagecopy($page, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
+
         ob_start();
-        imagejpeg($image, null, 82);
+        imagejpeg($page, null, 82);
 
         return ob_get_clean() ?: null;
     }

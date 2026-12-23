@@ -23,14 +23,15 @@ $people = $members->map(function ($member) use ($failed, $type, $old, $existing,
     ];
 })->values();
 
-// A new expense on a trip abroad starts in the currency and rate used last
-$lastForeign = $expense || $failed ? null : $trip->expenses()->whereNotNull('currency')->latest('id')->first(['currency', 'exchange_rate']);
+// A new expense starts in the currency of the one before it, so a trip abroad
+// stays in its currency and goes back to rupees once somebody pays in rupees
+$last = $expense || $failed ? null : $trip->expenses()->latest('id')->first(['id', 'currency', 'exchange_rate']);
 
 $state = [
     'amount' => $failed ? old('amount') : $expense?->amount,
-    'currency' => $failed ? (old('currency') ?: 'INR') : ($expense?->currency ?? $lastForeign?->currency ?? 'INR'),
+    'currency' => $failed ? (old('currency') ?: 'INR') : ($expense?->currency ?? $last?->currency ?? 'INR'),
     'original' => $failed ? old('original_amount') : $expense?->original_amount,
-    'rate' => $failed ? old('exchange_rate') : ($expense?->exchange_rate ?? $lastForeign?->exchange_rate),
+    'rate' => $failed ? old('exchange_rate') : ($expense?->exchange_rate ?? $last?->exchange_rate),
     'type' => $type,
     'carGroup' => (string) ($failed ? old('car_group_id') : $expense?->car_group_id),
     'people' => $people,

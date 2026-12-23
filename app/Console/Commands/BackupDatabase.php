@@ -13,7 +13,7 @@ use Symfony\Component\Process\Process;
  */
 class BackupDatabase extends Command
 {
-    protected $signature = 'ledger:backup {--keep=30 : How many backups to keep}';
+    protected $signature = 'ledger:backup {--days=30 : How long to keep backups} {--keep=10 : Always keep at least this many}';
 
     protected $description = 'Back up the MySQL / MariaDB database';
 
@@ -50,10 +50,13 @@ class BackupDatabase extends Command
 
         $out = gzopen($file, 'wb9');
         $errors = '';
+        $tail = '';
+        $written = true;
 
-        $process->run(function (string $type, string $chunk) use ($out, &$errors) {
+        $process->run(function (string $type, string $chunk) use ($out, &$errors, &$tail, &$written) {
             if ($type === Process::OUT) {
-                gzwrite($out, $chunk);
+                $written = gzwrite($out, $chunk) === strlen($chunk) && $written;
+                $tail = substr($tail.$chunk, -200);
             } else {
                 $errors .= $chunk;
             }
@@ -61,7 +64,9 @@ class BackupDatabase extends Command
 
         gzclose($out);
 
-        if (! $process->isSuccessful()) {
+        // A dump cut short by a full disk or a dropped connection is not a backup.
+        // The dump tool signs off with this line only when it got to the end.
+        if (! $process->isSuccessful() || ! $written || ! str_contains($tail, 'Dump completed')) {
             File::delete($file);
             logger()->error('Database backup failed', ['error' => $errors]);
             $this->components->error('The backup failed. Details are in the application log.');
@@ -71,9 +76,12 @@ class BackupDatabase extends Command
 
         chmod($file, 0600);
 
-        // Oldest first by name, because names start with the date
-        $backups = collect(File::glob($directory.'/tripledger-*.sql.gz'))->sort()->values();
-        File::delete($backups->slice(0, max(0, $backups->count() - max(1, (int) $this->option('keep'))))->all());
+        // Old enough to go, but never the last few, however old they are
+        $cutoff = now()->subDays(max(1, (int) $this->option('days')))->getTimestamp();
+        $old = collect(File::glob($directory.'/tripledger-*.sql.gz'))->sort()->reverse()->values()
+            ->slice(max(1, (int) $this->option('keep')))
+            ->filter(fn ($path) => filemtime($path) < $cutoff);
+        File::delete($old->all());
 
         $this->components->info('Backup saved: '.basename($file).' ('.round(filesize($file) / 1024).' KB)');
 

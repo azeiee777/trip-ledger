@@ -22,7 +22,7 @@ class CountRows extends Command
 
     public const TABLES = [
         'users', 'people', 'trips', 'trip_members', 'car_groups', 'trip_stops',
-        'categories', 'expenses', 'expense_splits', 'personal_expenses', 'settlements', 'trip_audit_log',
+        'categories', 'expenses', 'expense_splits', 'expense_comments', 'personal_expenses', 'settlements', 'trip_audit_log',
     ];
 
     public function handle(): int

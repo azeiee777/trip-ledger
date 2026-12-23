@@ -63,14 +63,17 @@ class ForeignCurrencyTest extends TestCase
         $this->assertNull($expense->original_amount);
     }
 
-    public function test_new_expenses_start_in_the_currency_used_last(): void
+    public function test_new_expenses_start_in_the_currency_of_the_one_before(): void
     {
-        $this->addExpense($this->owner, $this->trip, $this->a, ['currency' => 'THB', 'original_amount' => '1000', 'exchange_rate' => '2.45']);
+        $form = fn () => str_replace('\\u0022', '"', $this->actingAs($this->owner)->get(route('trips.show', ['trip' => $this->trip, 'tab' => 'expenses']))->getContent());
 
-        $this->get(route('trips.show', $this->trip))->assertOk();
-        $html = $this->get(route('trips.show', ['trip' => $this->trip, 'tab' => 'expenses']))->getContent();
-        $this->assertStringContainsString('THB', $html);
+        $this->addExpense($this->owner, $this->trip, $this->a, ['currency' => 'THB', 'original_amount' => '1000', 'exchange_rate' => '2.45']);
         $this->assertSame('2450.00', Expense::first()->amount);
+        $this->assertStringContainsString('"currency":"THB"', $form());
+
+        // Back home and paying in rupees again
+        $this->addExpense($this->owner, $this->trip, $this->a);
+        $this->assertStringContainsString('"currency":"INR"', $form());
     }
 
     public function test_conversion_rounds_to_the_nearest_paisa(): void
