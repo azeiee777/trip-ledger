@@ -1,0 +1,54 @@
+name: Retry when the server is unreachable
+
+# Some of GitHub's machines cannot open a connection to the host at all, while
+# another one a minute later can. A re-run gets a new machine, so this does what
+# a person would do by hand. It only acts on that one error: a failed test, a
+# failed check or missing rows is never retried.
+on:
+  workflow_run:
+    workflows: ['Deploy to Hostinger', 'Nightly backup']
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Run the failed jobs again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+
+          for round in 1 2 3; do
+            read -r state attempt < <(gh api "repos/$REPO/actions/runs/$RUN" --jq '"\(.conclusion) \(.run_attempt)"')
+            [ "$state" = failure ] || { echo "Nothing to retry: the run is $state."; exit 0; }
+            [ "$attempt" -lt 4 ] || { echo "::error::Still unreachable after $attempt attempts."; exit 1; }
+
+            : > failed.log
+            for job in $(gh api "repos/$REPO/actions/runs/$RUN/attempts/$attempt/jobs" --jq '.jobs[] | select(.conclusion == "failure") | .id'); do
+              curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$REPO/actions/jobs/$job/logs" >> failed.log
+            done
+
+            if grep -q 'Rows went missing' failed.log || ! grep -qE 'dial tcp .*i/o timeout' failed.log; then
+              echo "This was not a connection timeout, so it needs a person."
+              exit 0
+            fi
+
+            echo "Attempt $attempt could not reach the server. Trying again on another machine."
+            sleep 30
+            gh run rerun "$RUN" --repo "$REPO" --failed
+            sleep 20
+            gh run watch "$RUN" --repo "$REPO" --interval 20 > /dev/null
+          done
